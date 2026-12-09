@@ -1,0 +1,47 @@
+# Publica el boceto (con datos de prueba, sin Supabase) en GitHub Pages
+# cada vez que se sube algo a main. Es para mostrarle el sistema al cliente:
+# la pagina y el panel funcionan enteros con una base de mentira dentro del
+# navegador, que vuelve a cero al recargar.
+name: Boceto en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run probar
+      - run: npm run probar-base
+      - run: npm run build:demo
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+      - id: publicar
+        uses: actions/deploy-pages@v4

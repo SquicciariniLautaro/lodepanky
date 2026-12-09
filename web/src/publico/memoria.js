@@ -1,0 +1,47 @@
+// publico/memoria.js
+// Lo que la pagina de turnos recuerda en el celular del cliente: los codigos
+// de sus turnos (para verlos y cancelarlos) y su nombre y WhatsApp (para no
+// escribirlos de nuevo la proxima vez). Nada de esto sale del navegador salvo
+// al reservar.
+
+const TURNOS = 'lodepanky-turnos'
+const DATOS = 'lodepanky-datos'
+
+function leer(clave, porDefecto) {
+  try {
+    return JSON.parse(localStorage.getItem(clave)) ?? porDefecto
+  } catch {
+    return porDefecto
+  }
+}
+
+function guardar(clave, valor) {
+  try {
+    localStorage.setItem(clave, JSON.stringify(valor))
+  } catch {
+    // Navegacion privada o memoria llena: la pagina sigue andando sin recordar.
+  }
+}
+
+export function codigosGuardados() {
+  const codigos = leer(TURNOS, [])
+  return Array.isArray(codigos) ? codigos.filter((codigo) => typeof codigo === 'string') : []
+}
+
+export function recordarTurno(codigo) {
+  guardar(TURNOS, [codigo, ...codigosGuardados().filter((otro) => otro !== codigo)].slice(0, 10))
+}
+
+export function olvidarTurnos(codigos) {
+  const sacar = new Set(codigos)
+  guardar(TURNOS, codigosGuardados().filter((codigo) => !sacar.has(codigo)))
+}
+
+export function datosGuardados() {
+  const datos = leer(DATOS, {})
+  return { nombre: String(datos.nombre || ''), telefono: String(datos.telefono || '') }
+}
+
+export function recordarDatos(nombre, telefono) {
+  guardar(DATOS, { nombre, telefono })
+}

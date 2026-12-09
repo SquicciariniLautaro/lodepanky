@@ -1,0 +1,154 @@
+// apiAdmin.js
+// Todo lo que el panel le pide a Supabase. Solo lo importan los archivos del
+// panel, asi que se descarga recien al entrar a /admin.
+//
+// El panel no escribe en las tablas: cada accion es una funcion de la base
+// (ver supabase/migrations/) y aca hay un atajo por cada una. Lo que un
+// usuario puede ver o cambiar lo decide la base, no este archivo.
+
+import { createClient } from '@supabase/supabase-js'
+import { ErrorApi, MODO_PRUEBA, SIN_CONEXION, SUPABASE } from './api.js'
+
+// null si faltan las variables de entorno: las funciones avisan en vez de
+// romper la pagina al cargar.
+const supabase = SUPABASE.url && SUPABASE.clave ? createClient(SUPABASE.url, SUPABASE.clave) : null
+
+function cliente() {
+  if (!supabase) throw new ErrorApi('Falta configurar la conexión con Supabase.')
+  return supabase
+}
+
+// Traduce un error de la base a un mensaje para mostrar ("code" es el codigo de Postgres).
+function traducirError(error, estado) {
+  // P0001: un "raise exception" de nuestras funciones; su mensaje ya esta escrito para el usuario.
+  if (error.code === 'P0001') return new ErrorApi(error.message, 400)
+  // 23514: no paso una regla de la tabla (un texto demasiado largo, un numero fuera de rango).
+  if (error.code === '23514') return new ErrorApi('Hay un dato inválido o demasiado largo.', 400)
+  // 22P02 / 22007 / 22008: un numero, fecha u hora mal escritos.
+  if (['22P02', '22007', '22008', '22003'].includes(error.code)) return new ErrorApi('Hay un dato mal escrito.', 400)
+  if (error.code === '42501' || estado === 401 || estado === 403) {
+    return new ErrorApi('No tenés permiso para hacer eso. Volvé a iniciar sesión.', 401)
+  }
+  if (!estado && /fetch|network/i.test(error.message || '')) return new ErrorApi(SIN_CONEXION)
+  return new ErrorApi('Algo falló. Probá de nuevo.', estado || 0)
+}
+
+// Llama a una funcion de la base y devuelve su resultado, o tira un ErrorApi.
+async function llamar(nombre, argumentos = {}) {
+  // Ver la nota sobre esta condicion en api.js.
+  if (import.meta.env.VITE_MODO_PRUEBA === '1') {
+    const { rpcDePrueba } = await import('./pruebas/modoPrueba.js')
+    try {
+      return await rpcDePrueba(nombre, argumentos)
+    } catch (error) {
+      throw traducirError(error, 400)
+    }
+  }
+
+  const { data, error, status } = await cliente().rpc(nombre, argumentos)
+  if (error) throw traducirError(error, status)
+  return data
+}
+
+// --- Sesion ----------------------------------------------------------------
+
+// El mismo mensaje para "ese correo no existe", "contrasena incorrecta" y
+// "ese usuario no es administrador": no se dan pistas de cual fue.
+const ERROR_INICIO = 'Correo o contraseña incorrectos'
+
+// En modo prueba la "sesion" es una marca en la memoria de la pestana.
+const MARCA_PRUEBA = 'sesion-de-prueba'
+
+export async function verSesion() {
+  if (MODO_PRUEBA) {
+    const correo = sessionStorage.getItem(MARCA_PRUEBA)
+    return correo ? { activa: true, correo } : { activa: false }
+  }
+
+  const { data, error } = await cliente().auth.getSession()
+  if (error || !data.session) return { activa: false }
+
+  if ((await llamar('es_admin')) !== true) {
+    await cliente().auth.signOut({ scope: 'local' })
+    return { activa: false }
+  }
+  return { activa: true, correo: data.session.user.email }
+}
+
+export async function iniciarSesion(correo, clave) {
+  if (MODO_PRUEBA) {
+    // Cualquier correo y contrasena entran: los datos son de mentira.
+    sessionStorage.setItem(MARCA_PRUEBA, correo.trim() || 'prueba@local')
+    return { activa: true, correo: sessionStorage.getItem(MARCA_PRUEBA) }
+  }
+
+  const { data, error } = await cliente().auth.signInWithPassword({ email: correo.trim(), password: clave })
+  if (error) {
+    // 429 = Supabase corto los intentos por repetidos.
+    if (error.status === 429) throw new ErrorApi('Demasiados intentos. Esperá unos minutos y volvé a probar.', 429)
+    if (!error.status) throw new ErrorApi(SIN_CONEXION)
+    throw new ErrorApi(ERROR_INICIO, error.status)
+  }
+
+  // La contrasena estaba bien, pero falta saber si es administrador.
+  if ((await llamar('es_admin')) !== true) {
+    await cliente().auth.signOut({ scope: 'local' })
+    throw new ErrorApi(ERROR_INICIO, 401)
+  }
+  return { activa: true, correo: data.user.email }
+}
+
+export async function cerrarSesion() {
+  if (MODO_PRUEBA) {
+    sessionStorage.removeItem(MARCA_PRUEBA)
+    return
+  }
+  // scope local: cierra la sesion de este navegador, no la de otros dispositivos.
+  await cliente().auth.signOut({ scope: 'local' })
+}
+
+// El panel se anota aca para enterarse cuando la sesion se cerro o vencio.
+export function alVencerSesion(funcion) {
+  if (MODO_PRUEBA || !supabase) return () => {}
+  const { data } = supabase.auth.onAuthStateChange((evento) => {
+    if (evento === 'SIGNED_OUT') funcion()
+  })
+  return () => data.subscription.unsubscribe()
+}
+
+// --- Agenda ----------------------------------------------------------------
+
+export const leerAgenda = (desde, hasta) => llamar('agenda_datos', { p_desde: desde, p_hasta: hasta })
+
+export const leerHorasLibres = (fecha, duracion, ignorar = null) =>
+  llamar('horas_libres_panel', { p_fecha: fecha, p_duracion: duracion, p_ignorar: ignorar })
+
+export const guardarTurno = (id, datos) => llamar('guardar_turno', { p_id: id, p_datos: datos })
+
+export const cambiarEstadoTurno = (id, estado) => llamar('cambiar_estado_turno', { p_id: id, p_estado: estado })
+
+export const eliminarTurno = (id) => llamar('eliminar_turno', { p_id: id })
+
+// --- Ajustes ---------------------------------------------------------------
+
+export const leerAjustes = () => llamar('ajustes_datos')
+
+export const guardarServicio = (id, datos) => llamar('guardar_servicio', { p_id: id, p_datos: datos })
+
+export const eliminarServicio = (id) => llamar('eliminar_servicio', { p_id: id })
+
+export const guardarHorarios = (franjas) => llamar('guardar_horarios', { p_franjas: franjas })
+
+export const guardarBloqueo = (datos) => llamar('guardar_bloqueo', { p_datos: datos })
+
+export const eliminarBloqueo = (id) => llamar('eliminar_bloqueo', { p_id: id })
+
+export const guardarConfiguracion = (datos) => llamar('guardar_configuracion', { p_datos: datos })
+
+// --- Finanzas --------------------------------------------------------------
+
+export const leerFinanzas = (desde, hasta) => llamar('finanzas_datos', { p_desde: desde, p_hasta: hasta })
+
+export const guardarMovimiento = (id, datos) => llamar('guardar_movimiento', { p_id: id, p_datos: datos })
+
+export const eliminarMovimiento = (id) => llamar('eliminar_movimiento', { p_id: id })

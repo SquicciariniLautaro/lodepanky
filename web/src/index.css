@@ -1,0 +1,270 @@
+@import 'tailwindcss';
+
+/* Colores de Lo de Panky, sacados del logo y del local:
+   carbon (el fondo del logo), crema (el blanco del logo), y el rojo y el azul
+   del poste de barberia. Toda la letra es Poppins, que viaja con el sitio (main.jsx). */
+@theme {
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+  --color-carbon-950: #0e0e10;
+  --color-carbon-900: #151517;
+  --color-carbon-850: #1a1a1d;
+  --color-carbon-800: #202024;
+  --color-carbon-700: #2c2c31;
+  --color-carbon-600: #3b3b42;
+  --color-carbon-500: #5a5a63;
+  --color-carbon-400: #8a8a94;
+  --color-carbon-300: #b4b4bc;
+
+  --color-crema: #f4f0e8;
+  --color-rojo: #d4202f;
+  --color-rojo-claro: #ef4452;
+  --color-azul: #2a5bd7;
+  --color-azul-claro: #6b93f0;
+  --color-marino: #15213d;
+
+  --animate-aparecer: aparecer 0.35s ease-out both;
+
+  @keyframes aparecer {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-carbon-950);
+  color: var(--color-crema);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Que los numeros de plata y horas no bailen de ancho. */
+.cifras {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  /* La franja del poste de barberia: rojo, crema y azul en diagonal. */
+  .poste {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--color-rojo) 0 12px,
+      var(--color-crema) 12px 24px,
+      var(--color-azul) 24px 36px,
+      var(--color-crema) 36px 48px
+    );
+  }
+  /* Rayado gris suave para los ratos bloqueados de la agenda. */
+  .poste-tenue {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgb(255 255 255 / 0.03) 0 8px,
+      transparent 8px 16px
+    );
+  }
+  .poste-animado {
+    background-size: 67.88px 67.88px;
+    animation: girar-poste 2.4s linear infinite;
+  }
+
+  .boton {
+    @apply inline-flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold select-none;
+    transition:
+      box-shadow 0.25s ease,
+      transform 0.15s ease,
+      background-color 0.2s ease,
+      border-color 0.2s ease,
+      color 0.2s ease;
+  }
+  .boton:active {
+    transform: scale(0.97);
+  }
+  .boton:disabled {
+    @apply pointer-events-none opacity-45;
+  }
+  .boton:focus-visible,
+  .opcion:focus-visible {
+    outline: 2px solid var(--color-azul-claro);
+    outline-offset: 2px;
+  }
+
+  /* Principal: crema sobre carbon, como el logo. */
+  .boton-crema {
+    @apply bg-crema text-carbon-950;
+  }
+  .boton-rojo {
+    @apply bg-rojo text-white;
+  }
+  .boton-borde {
+    @apply border border-carbon-600 bg-transparent text-crema;
+  }
+  .boton-suave {
+    @apply bg-carbon-800 text-crema;
+  }
+  .boton-verde {
+    @apply bg-[#1f9d55] text-white;
+  }
+  .boton-peligro {
+    @apply border border-rojo/40 bg-transparent text-rojo-claro;
+  }
+  .boton-chico {
+    @apply rounded-lg px-2.5 py-1.5 text-xs;
+  }
+
+  @media (hover: hover) {
+    .boton-crema:hover {
+      @apply bg-white;
+      box-shadow: 0 0 24px -6px rgb(244 240 232 / 0.55);
+    }
+    .boton-rojo:hover {
+      @apply bg-rojo-claro;
+      box-shadow: 0 8px 24px -8px rgb(212 32 47 / 0.7);
+    }
+    .boton-borde:hover {
+      @apply border-crema;
+    }
+    .boton-suave:hover {
+      @apply bg-carbon-700;
+    }
+    .boton-verde:hover {
+      box-shadow: 0 8px 22px -8px rgb(31 157 85 / 0.7);
+    }
+    .boton-peligro:hover {
+      @apply border-rojo bg-rojo/10;
+    }
+  }
+
+  /* Opciones que se eligen tocando (servicio, dia, hora). */
+  .opcion {
+    @apply cursor-pointer rounded-xl border border-carbon-700 bg-carbon-900 text-crema select-none;
+    transition:
+      border-color 0.2s ease,
+      background-color 0.2s ease,
+      transform 0.15s ease,
+      box-shadow 0.2s ease;
+  }
+  .opcion:active {
+    transform: scale(0.97);
+  }
+  .opcion[aria-pressed='true'],
+  .opcion[aria-checked='true'] {
+    @apply border-crema bg-crema text-carbon-950;
+    box-shadow: 0 0 0 3px rgb(244 240 232 / 0.12);
+  }
+  .opcion:disabled {
+    @apply cursor-not-allowed border-carbon-800 bg-transparent text-carbon-500;
+  }
+  @media (hover: hover) {
+    .opcion:not(:disabled):not([aria-pressed='true']):not([aria-checked='true']):hover {
+      @apply border-carbon-400 bg-carbon-850;
+    }
+  }
+
+  /* Campos de texto. text-base (16 px) en celular: con menos, iOS agranda la
+     pagina al tocar el campo y no vuelve solo. */
+  .campo {
+    @apply w-full min-w-0 rounded-xl border border-carbon-700 bg-carbon-900 px-3.5 py-2.5 text-base text-crema placeholder:text-carbon-500 md:text-sm;
+    transition:
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .campo:focus {
+    @apply border-crema outline-none;
+    box-shadow: 0 0 0 3px rgb(244 240 232 / 0.1);
+  }
+  .campo:disabled {
+    @apply text-carbon-400;
+  }
+  select.campo {
+    @apply appearance-none pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4b4bc' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.7rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem;
+  }
+
+  .etiqueta {
+    @apply block min-w-0 text-xs font-medium text-carbon-300;
+  }
+
+  .tarjeta {
+    @apply rounded-2xl border border-carbon-700/80 bg-carbon-900;
+  }
+
+  .titulo-seccion {
+    @apply text-2xl font-semibold tracking-tight text-crema;
+  }
+
+  /* Rotulo chico en mayusculas, como "BARBERIA STUDIO" del logo. */
+  .rotulo {
+    @apply text-[11px] font-semibold tracking-[0.22em] text-carbon-400 uppercase;
+  }
+
+  .enlace-raya {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 0% 1px;
+    transition:
+      background-size 0.3s ease,
+      color 0.2s ease;
+  }
+  @media (hover: hover) {
+    .enlace-raya:hover {
+      background-size: 100% 1px;
+    }
+  }
+
+  .lambda {
+    transition:
+      text-shadow 0.3s ease,
+      transform 0.3s ease;
+  }
+  @media (hover: hover) {
+    .grupo-firma:hover .lambda {
+      text-shadow: 0 0 14px rgb(250 204 21 / 0.9);
+      transform: translateY(-1px) scale(1.08);
+    }
+  }
+
+  /* Barra de desplazamiento horizontal escondida (tira de dias). */
+  .sin-barra {
+    scrollbar-width: none;
+  }
+  .sin-barra::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes girar-poste {
+  to {
+    background-position: 67.88px 0;
+  }
+}
+
+/* Quien pidio menos movimiento en su sistema no ve animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
