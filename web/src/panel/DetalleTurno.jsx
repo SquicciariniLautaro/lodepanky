@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { cambiarEstadoTurno, eliminarTurno } from '../apiAdmin.js'
 import IconoWhatsApp from '../componentes/IconoWhatsApp.jsx'
 import Modal, { Confirmar } from '../componentes/Modal.jsx'
-import { enlaceTurno } from '../enlaces.js'
+import { copiar, enlaceTurno } from '../enlaces.js'
 import { estadoDeTurno } from '../servicios/agenda.js'
 import { duracionTexto, fechaLarga, horaFin } from '../servicios/fechas.js'
 import { pesos } from '../servicios/formato.js'
@@ -83,7 +83,7 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
             className="boton boton-borde w-full"
             disabled={ocupado}
             onClick={() =>
-              ejecutar(() => navigator.clipboard.writeText(enlace), { exito: 'Link copiado: pegáselo en el chat al cliente' })
+              ejecutar(() => copiar(enlace), { exito: 'Link copiado: pegáselo en el chat al cliente' })
             }
           >
             Copiar el link del turno
