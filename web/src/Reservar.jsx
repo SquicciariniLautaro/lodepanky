@@ -1,6 +1,6 @@
 // Reservar.jsx
 // La pagina publica: el cliente elige servicio, dia y hora, deja su nombre y
-// WhatsApp, y el turno queda reservado.
+// WhatsApp, y el turno queda confirmado en el momento.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Toaster } from 'react-hot-toast'
@@ -15,9 +15,10 @@ import MisTurnos from './publico/MisTurnos.jsx'
 import { ElegirDia, ElegirHora, ElegirServicio, Paso } from './publico/Pasos.jsx'
 import { codigosGuardados, datosGuardados, olvidarTurnos, recordarDatos, recordarTurno } from './publico/memoria.js'
 import { diasReservables, textoFranjas } from './servicios/agenda.js'
-import { diaSemana, fechaPartes, fechaRelativa } from './servicios/fechas.js'
+import { diaSemana, fechaRelativa } from './servicios/fechas.js'
 import { pesos } from './servicios/formato.js'
 import { capitalizar, numeroWhatsApp } from './servicios/whatsapp.js'
+import Tijera from './tijera/Tijera.jsx'
 
 const ESTILO_AVISOS = {
   style: { background: '#202024', color: '#f4f0e8', border: '1px solid #3b3b42', fontSize: '14px' },
@@ -102,9 +103,18 @@ function Pagina({ datos }) {
   const [confirmado, setConfirmado] = useState(null)
   const reserva = useRef(null)
 
+  // Al cancelar, el horario vuelve a estar libre: se releen los turnos y las horas.
+  const [cancelados, setCancelados] = useState(0)
+  function alCancelar() {
+    leerMios()
+    setCancelados((n) => n + 1)
+  }
+
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-8 pb-14 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14 lg:pt-16">
-      <aside className="lg:sticky lg:top-10 lg:self-start">
+      <aside className="relative lg:sticky lg:top-10 lg:self-start">
+        {/* En el celular va a la derecha del texto; en la PC, al lado del logo. */}
+        <Tijera className="absolute top-[4.8rem] -right-1 h-36 w-36 lg:-top-12 lg:right-0 lg:h-56 lg:w-56" />
         <div className="flex items-center gap-4 lg:block">
           <Logo className="h-20 w-20 lg:h-28 lg:w-28" />
           <div className="min-w-0 lg:mt-6">
@@ -117,7 +127,7 @@ function Pagina({ datos }) {
           </div>
         </div>
 
-        <p className="mt-5 max-w-md text-[15px] leading-relaxed text-carbon-300">
+        <p className="mt-5 max-w-md pr-36 text-[15px] leading-relaxed text-carbon-300 lg:pr-0">
           Reservá tu turno en un minuto: elegí el servicio, el día y la hora que te quede cómoda.
         </p>
 
@@ -147,7 +157,7 @@ function Pagina({ datos }) {
       </aside>
 
       <div className="mt-8 grid min-w-0 grid-cols-1 content-start gap-4 lg:mt-0">
-        {!confirmado && <MisTurnos turnos={misTurnos} hoy={hoy} alCambiar={leerMios} />}
+        {!confirmado && <MisTurnos turnos={misTurnos} hoy={hoy} negocio={negocio} alCambiar={alCancelar} />}
 
         <div ref={reserva} className="tarjeta scroll-mt-4 p-5 sm:p-7">
           {confirmado ? (
@@ -162,6 +172,7 @@ function Pagina({ datos }) {
           ) : (
             <Formulario
               datos={datos}
+              cancelados={cancelados}
               alReservar={(turno) => {
                 setConfirmado(turno)
                 reserva.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -185,7 +196,7 @@ function mostrar(elemento) {
   if (top > window.innerHeight * 0.55 || top < 0) elemento.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-function Formulario({ datos, alReservar }) {
+function Formulario({ datos, cancelados, alReservar }) {
   const { servicios, horarios, hoy, cerrados, negocio } = datos
   const dias = diasReservables({ hoy, diasAdelante: negocio.dias_adelante, horarios, cerrados })
 
@@ -227,7 +238,7 @@ function Formulario({ datos, alReservar }) {
     return () => {
       vigente = false
     }
-  }, [servicioId, fecha, vuelta])
+  }, [servicioId, fecha, vuelta, cancelados])
 
   function elegirServicio(id) {
     setServicioId(id)
@@ -280,12 +291,11 @@ function Formulario({ datos, alReservar }) {
     }
   }
 
-  const partes = fecha ? fechaPartes(fecha) : null
   const listo = servicio && fecha && hora
 
   return (
     <form onSubmit={confirmar} className="grid grid-cols-1 gap-8">
-      <Paso numero={1} titulo="¿Qué te hacés?">
+      <Paso numero={1} titulo="Servicios">
         <ElegirServicio servicios={servicios} elegido={servicioId} alElegir={elegirServicio} />
       </Paso>
 
@@ -294,7 +304,7 @@ function Formulario({ datos, alReservar }) {
         numero={2}
         titulo="¿Qué día?"
         activo={Boolean(servicio)}
-        detalle={partes ? `${capitalizar(fechaRelativa(fecha, hoy))}` : ''}
+        detalle={fecha ? capitalizar(fechaRelativa(fecha, hoy)) : ''}
       >
         <ElegirDia dias={dias} hoy={hoy} elegido={fecha} alElegir={elegirDia} />
       </Paso>
@@ -361,7 +371,7 @@ function Formulario({ datos, alReservar }) {
         )}
 
         <button type="submit" disabled={!listo || enviando} className="boton boton-rojo mt-5 w-full py-3.5 text-base">
-          {enviando ? 'Reservando...' : 'Confirmar turno'}
+          {enviando ? 'Confirmando...' : 'Confirmar turno'}
         </button>
         <p className="mt-3 text-center text-xs text-carbon-400">Se paga en el local. Tu WhatsApp es solo para avisarte del turno.</p>
       </Paso>

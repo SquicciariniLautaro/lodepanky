@@ -1,0 +1,230 @@
+// tijera/escena.js
+// Una tijera de barbero en 3D, modelada por codigo (no hay archivo 3D que
+// descargar): dos hojas de acero pulido, los anillos con goma roja y azul del
+// poste de barberia, el apoyadedo y el tornillo del medio.
+//
+// Flota despacio, cada tanto da dos tijeretazos, y tambien al tocarla. Solo se
+// dibuja mientras esta a la vista, para no gastar bateria.
+//
+// Este archivo trae la libreria three.js: se descarga aparte y despues que la
+// pagina (ver Tijera.jsx), asi reservar un turno no espera por un adorno.
+
+import {
+  ACESFilmicToneMapping, CatmullRomCurve3, CylinderGeometry, DirectionalLight, ExtrudeGeometry, Group, Mesh,
+  MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Scene, Shape, TorusGeometry, TubeGeometry, Vector3,
+  WebGLRenderer,
+} from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
+
+const ROJO = 0xd4202f
+const AZUL = 0x2a5bd7
+
+// Cuanto se abre cada mitad, en radianes.
+const ABIERTA = 0.27
+const CERRADA = 0.035
+// Duracion de cada tijeretazo y cada cuanto los da sola, en segundos.
+const TIJERETAZO = 0.42
+const CADA = 6
+
+const suavizar = (x) => x * x * (3 - 2 * x)
+
+// Media tijera. "lado" (1 o -1) la espeja: las dos mitades son iguales.
+function mitad(lado, acero, goma) {
+  const x = (valor) => valor * lado
+  const grupo = new Group()
+
+  // Contorno: la punta arriba, el filo casi recto del lado de adentro, y el
+  // mango que cruza por el tornillo (0, 0) hacia el otro lado.
+  const contorno = new Shape()
+  contorno.moveTo(x(-0.1), 0.12)
+  contorno.bezierCurveTo(x(-0.09), 1.2, x(-0.04), 2.3, x(0.015), 3.3)
+  contorno.bezierCurveTo(x(0.17), 2.7, x(0.3), 1.4, x(0.31), 0.3)
+  contorno.bezierCurveTo(x(0.31), -0.35, x(-0.14), -0.85, x(-0.31), -1.72)
+  contorno.lineTo(x(-0.55), -1.68)
+  contorno.bezierCurveTo(x(-0.47), -0.95, x(-0.15), -0.5, x(-0.1), 0.12)
+
+  const solido = new ExtrudeGeometry(contorno, {
+    depth: 0.07, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.045, bevelSegments: 4, curveSegments: 28,
+  })
+  // La hoja se afina hacia la punta y hacia el filo, como una de verdad. Esa
+  // inclinacion es la que hace correr los brillos por el acero cuando se mueve.
+  const puntos = solido.attributes.position
+  for (let i = 0; i < puntos.count; i += 1) {
+    const alto = Math.min(1, Math.max(0, puntos.getY(i)) / 3.3)
+    const esFilo = puntos.getY(i) > 0.35 && puntos.getX(i) * lado < 0.06
+    puntos.setZ(i, (puntos.getZ(i) - 0.035) * (1 - 0.5 * alto) * (esFilo ? 0.25 : 1.25))
+  }
+  grupo.add(new Mesh(toCreasedNormals(solido, 0.5), acero))
+
+  // El anillo, apenas ovalado, y la goma de color por dentro.
+  const anillo = new Group()
+  anillo.position.set(x(-0.62), -2.22, 0)
+  anillo.rotation.z = x(0.2)
+  anillo.scale.set(0.92, 1.12, 1)
+  anillo.add(new Mesh(new TorusGeometry(0.5, 0.105, 24, 72), acero))
+  anillo.add(new Mesh(new TorusGeometry(0.405, 0.07, 20, 64), goma))
+  grupo.add(anillo)
+
+  return grupo
+}
+
+// Devuelve { tijeretazo, destruir }, o tira un error si el celular no puede con 3D.
+export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
+  const dibujante = new WebGLRenderer({ canvas: lienzo, alpha: true, antialias: true, powerPreference: 'low-power' })
+  dibujante.toneMapping = ACESFilmicToneMapping
+  dibujante.toneMappingExposure = 1
+
+  const escena = new Scene()
+  const camara = new PerspectiveCamera(28, 1, 0.1, 50)
+  camara.position.z = 13.6
+
+  // Los reflejos del acero salen de una habitacion iluminada, tambien hecha por codigo.
+  const generador = new PMREMGenerator(dibujante)
+  const habitacion = new RoomEnvironment()
+  const reflejos = generador.fromScene(habitacion, 0.03)
+  escena.environment = reflejos.texture
+  escena.environmentIntensity = 0.8
+  habitacion.dispose()
+  generador.dispose()
+
+  const luz = new DirectionalLight(0xffffff, 1.5)
+  luz.position.set(3, 5, 6)
+  const brilloRojo = new DirectionalLight(0xff5a66, 0.35)
+  brilloRojo.position.set(-6, -1, 2)
+  const brilloAzul = new DirectionalLight(0x6b93f0, 0.8)
+  brilloAzul.position.set(6, -3, -1)
+  escena.add(luz, brilloRojo, brilloAzul)
+
+  const acero = new MeshStandardMaterial({ color: 0xd3d5da, metalness: 1, roughness: 0.16 })
+  const gomaRoja = new MeshStandardMaterial({ color: ROJO, roughness: 0.42 })
+  const gomaAzul = new MeshStandardMaterial({ color: AZUL, roughness: 0.42 })
+
+  const tijera = new Group()
+  const delante = mitad(1, acero, gomaRoja)
+  const atras = mitad(-1, acero, gomaAzul)
+  delante.position.z = 0.085
+  atras.position.z = -0.085
+  tijera.add(delante, atras)
+
+  // El apoyadedo: la colita curva que sale de uno de los anillos.
+  const apoyo = new CatmullRomCurve3([
+    new Vector3(-0.78, -2.72, 0), new Vector3(-0.92, -2.98, 0.01), new Vector3(-1.14, -3.14, 0.03), new Vector3(-1.4, -3.12, 0.05),
+  ])
+  delante.add(new Mesh(new TubeGeometry(apoyo, 28, 0.07, 14), acero))
+  const puntera = new Mesh(new TorusGeometry(0.035, 0.05, 14, 24), acero)
+  puntera.position.set(-1.41, -3.12, 0.05)
+  puntera.rotation.y = Math.PI / 2
+  delante.add(puntera)
+
+  // El tornillo, con su ranura.
+  const tornillo = new Mesh(new CylinderGeometry(0.15, 0.17, 0.1, 40), acero)
+  tornillo.rotation.x = Math.PI / 2
+  tornillo.position.set(0.06, 0.02, 0.2)
+  const tapa = new Mesh(new CylinderGeometry(0.085, 0.085, 0.03, 32), gomaRoja)
+  tapa.rotation.x = Math.PI / 2
+  tapa.position.set(0.06, 0.02, 0.262)
+  tijera.add(tornillo, tapa)
+
+  const soporte = new Group()
+  tijera.position.y = -0.08
+  soporte.add(tijera)
+  // Inclinada, con la punta hacia arriba a la derecha.
+  soporte.rotation.z = -0.62
+  escena.add(soporte)
+
+  let pedido = 0
+  let aLaVista = true
+  let anterior = 0
+  let tiempo = 0
+  let corte = quieta ? Infinity : -0.9 // arranca dando un tijeretazo al aparecer
+  let primera = true
+  const mira = { x: 0, y: 0, xActual: 0, yActual: 0 }
+
+  function acomodar() {
+    const { clientWidth: ancho, clientHeight: alto } = lienzo
+    if (!ancho || !alto) return
+    dibujante.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    dibujante.setSize(ancho, alto, false)
+    camara.aspect = ancho / alto
+    camara.updateProjectionMatrix()
+  }
+
+  function dibujar() {
+    // Dos tijeretazos seguidos y despues queda abierta hasta la proxima vez.
+    const fase = corte / TIJERETAZO
+    const cierre = fase >= 0 && fase < 2 ? suavizar(1 - Math.abs((fase % 1) * 2 - 1)) : 0
+    const angulo = ABIERTA + (CERRADA - ABIERTA) * cierre
+    // Cada mitad gira por el tornillo; la hoja y su anillo quedan en lados opuestos.
+    delante.rotation.z = -angulo
+    atras.rotation.z = angulo
+
+    soporte.rotation.y = -0.32 + Math.sin(tiempo * 0.55) * 0.42 + mira.xActual * 0.35
+    soporte.rotation.x = 0.1 + Math.sin(tiempo * 0.4) * 0.1 + mira.yActual * 0.25
+    soporte.position.y = Math.sin(tiempo * 0.9) * 0.1
+    dibujante.render(escena, camara)
+    if (primera) {
+      primera = false
+      alDibujar?.()
+    }
+  }
+
+  function cuadro(ahora) {
+    const paso = Math.min((ahora - (anterior || ahora)) / 1000, 0.05)
+    anterior = ahora
+    tiempo += paso
+    corte += paso
+    if (corte > CADA) corte = 0
+    mira.xActual += (mira.x - mira.xActual) * 0.06
+    mira.yActual += (mira.y - mira.yActual) * 0.06
+    dibujar()
+    pedido = requestAnimationFrame(cuadro)
+  }
+
+  function seguir() {
+    cancelAnimationFrame(pedido)
+    anterior = 0
+    if (!quieta && aLaVista && !document.hidden) pedido = requestAnimationFrame(cuadro)
+  }
+
+  // Sigue apenas al mouse (en el celular no hay mouse: solo flota).
+  function alMover(evento) {
+    if (evento.pointerType !== 'mouse') return
+    mira.x = (evento.clientX / window.innerWidth) * 2 - 1
+    mira.y = (evento.clientY / window.innerHeight) * 2 - 1
+  }
+
+  const tamanio = new ResizeObserver(() => {
+    acomodar()
+    dibujar()
+  })
+  const vista = new IntersectionObserver(([entrada]) => {
+    aLaVista = entrada.isIntersecting
+    seguir()
+  })
+  tamanio.observe(lienzo)
+  vista.observe(lienzo)
+  document.addEventListener('visibilitychange', seguir)
+  if (!quieta) window.addEventListener('pointermove', alMover, { passive: true })
+
+  acomodar()
+  dibujar()
+  seguir()
+
+  return {
+    tijeretazo() {
+      if (!quieta && corte > TIJERETAZO * 2) corte = 0
+    },
+    destruir() {
+      cancelAnimationFrame(pedido)
+      tamanio.disconnect()
+      vista.disconnect()
+      document.removeEventListener('visibilitychange', seguir)
+      window.removeEventListener('pointermove', alMover)
+      escena.traverse((objeto) => objeto.geometry?.dispose())
+      for (const material of [acero, gomaRoja, gomaAzul]) material.dispose()
+      reflejos.dispose()
+      dibujante.dispose()
+    },
+  }
+}

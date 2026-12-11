@@ -45,10 +45,15 @@ export function enlaceWhatsApp(numero, texto = '') {
 // Lo que el cliente le manda a la barberia despues de reservar.
 export function mensajeReserva(turno) {
   return [
-    `Hola! Soy ${turno.cliente}. Reservé un turno desde la página:`,
+    `Hola! Soy ${turno.cliente}. Saqué un turno desde la página:`,
     `• ${turno.servicio} (${pesos(turno.precio)})`,
     `• ${capitalizar(fechaLarga(turno.fecha))} a las ${turno.hora} hs`,
   ].join('\n')
+}
+
+// Lo que el cliente le manda a la barberia para mover su turno.
+export function mensajeCambio(turno) {
+  return `Hola! Soy ${turno.cliente}. Necesito cambiar mi turno: ${turno.servicio}, ${fechaLarga(turno.fecha)} a las ${turno.hora} hs.`
 }
 
 // Lo que la barberia le manda al cliente para recordarle el turno.

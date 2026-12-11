@@ -18,7 +18,7 @@ export default function Confirmacion({ turno, negocio, alOtroTurno }) {
           </svg>
         </span>
         <h2 className="mt-4 text-3xl font-semibold">¡Listo, {primerNombre(turno.cliente)}!</h2>
-        <p className="mt-1 text-sm text-carbon-300">Tu turno quedó reservado. Te esperamos.</p>
+        <p className="mt-1 text-sm text-carbon-300">Tu turno está confirmado. Te esperamos.</p>
       </div>
 
       {/* El "ticket" del turno, con la franja del poste arriba. */}
@@ -70,7 +70,8 @@ export default function Confirmacion({ turno, negocio, alOtroTurno }) {
         </div>
       </div>
       <p className="mt-4 text-center text-xs leading-relaxed text-carbon-400">
-        Si no podés venir, cancelalo desde esta misma página (queda guardado en tu celular) o escribinos.
+        Si no podés venir, cancelalo desde esta misma página (queda guardado en tu celular). Para cambiar el día o la hora,
+        escribinos por WhatsApp.
       </p>
     </div>
   )

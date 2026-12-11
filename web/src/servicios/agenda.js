@@ -2,7 +2,7 @@
 // Cuentas de la agenda que no necesitan la base: que dias se pueden reservar,
 // como se agrupan las horas, el estado de cada turno y los huecos libres.
 
-import { NOMBRES_DIAS, aHora, aMinutos, diaSemana, sumarDias } from './fechas.js'
+import { NOMBRES_DIAS, aHora, aMinutos, diaSemana, lunesDe, mesDe, rangoDelMes, sumarDias } from './fechas.js'
 
 // Los dias que muestra la pagina de turnos, desde hoy, con si se atiende o no.
 export function diasReservables({ hoy, diasAdelante, horarios, cerrados = [] }) {
@@ -14,6 +14,35 @@ export function diasReservables({ hoy, diasAdelante, horarios, cerrados = [] }) 
     dias.push({ fecha, abierto: abiertos.has(diaSemana(fecha)) && !bloqueados.has(fecha) })
   }
   return dias
+}
+
+// Los meses que abarca la tira de dias reservables: ['2026-12', '2027-01'].
+export function mesesReservables(dias) {
+  return [...new Set(dias.map((dia) => mesDe(dia.fecha)))]
+}
+
+// Un mes en forma de cuadricula, de lunes a domingo, para elegir el dia.
+// Cada casillero es null (no es de este mes) o { fecha, numero, estado }:
+//   abierto  se puede elegir
+//   cerrado  esta dentro del rango pero ese dia no se atiende
+//   fuera    ya paso o todavia no se puede reservar tan adelante
+export function calendarioDelMes(mes, dias) {
+  const porFecha = new Map(dias.map((dia) => [dia.fecha, dia]))
+  const { desde, hasta } = rangoDelMes(mes)
+  const casilleros = []
+  for (let fecha = lunesDe(desde); fecha <= hasta || casilleros.length % 7; fecha = sumarDias(fecha, 1)) {
+    if (mesDe(fecha) !== mes) {
+      casilleros.push(null)
+      continue
+    }
+    const dia = porFecha.get(fecha)
+    casilleros.push({
+      fecha,
+      numero: Number(fecha.slice(8)),
+      estado: !dia ? 'fuera' : dia.abierto ? 'abierto' : 'cerrado',
+    })
+  }
+  return casilleros
 }
 
 // Separa las horas libres en mañana, tarde y noche para mostrarlas ordenadas.
@@ -46,7 +75,7 @@ export function estadoDeTurno(turno, ahora) {
 }
 
 export const ETIQUETAS_ESTADO = {
-  proximo: 'Reservado',
+  proximo: 'Confirmado',
   en_curso: 'En curso',
   atendido: 'Atendido',
   ausente: 'No vino',

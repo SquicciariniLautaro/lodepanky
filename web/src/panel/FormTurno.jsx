@@ -280,7 +280,7 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
             <label className="etiqueta">
               Estado
               <select className="campo mt-1.5" value={datos.estado} onChange={(evento) => cambiar('estado', evento.target.value)}>
-                <option value="reservado">Reservado / atendido</option>
+                <option value="reservado">Confirmado / atendido</option>
                 <option value="ausente">No vino</option>
                 <option value="cancelado">Cancelado</option>
               </select>

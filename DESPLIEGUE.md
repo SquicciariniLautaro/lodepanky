@@ -108,7 +108,7 @@ Desde el panel (`/admin` → `Ajustes`):
 
 - [ ] La página muestra los dos servicios con sus precios y deja reservar un turno.
 - [ ] Ese turno aparece en `/admin` → `Agenda`, con el cliente y su WhatsApp.
-- [ ] Desde la página, "Tu próximo turno" → `Cancelar` lo libera (en el panel queda tachado).
+- [ ] En la página, "Tu turno confirmado" → `Cancelar` lo libera (en el panel queda tachado).
 - [ ] Recargar estando en `/admin` no da 404 y la sesión sigue abierta.
 - [ ] Lo mismo desde un iPhone y un Android.
 - [ ] Las pruebas de seguridad, desde tu PC, en la carpeta `web`:

@@ -206,6 +206,11 @@ await probar('con el codigo se ve el turno (sin telefono); sin el codigo, nada',
   assert.ok(!('telefono' in mios[0]))
   assert.deepEqual(await rpc('mis_turnos', { p_codigos: [] }), [])
 })
+await probar('el cliente no puede cambiar su turno por otro lado que no sea cancelarlo', async () => {
+  const [{ id }] = await sql(`select id from public.turnos where codigo = $1`, [primero.codigo])
+  await rechaza(como('anon', null, `update public.turnos set hora = '11:00'`), /permission denied/)
+  await rechaza(rpc('cambiar_estado_turno', { p_id: id, p_estado: 'ausente' }), /permission denied/)
+})
 await probar('el cliente cancela su turno y el horario queda libre', async () => {
   await rpc('cancelar_mi_turno', { p_codigo: primero.codigo })
   const [fila] = await sql(`select estado, cancelado_por from public.turnos where codigo = $1`, [primero.codigo])

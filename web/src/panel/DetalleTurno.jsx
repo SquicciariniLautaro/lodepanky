@@ -93,9 +93,9 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
               type="button"
               className="boton boton-borde"
               disabled={ocupado}
-              onClick={() => cambiarEstado('reservado', turno.estado === 'ausente' ? 'Marcado: vino' : 'Turno reservado de nuevo')}
+              onClick={() => cambiarEstado('reservado', turno.estado === 'ausente' ? 'Marcado: vino' : 'Turno confirmado de nuevo')}
             >
-              {turno.estado === 'ausente' ? 'Sí vino' : 'Volver a reservar'}
+              {turno.estado === 'ausente' ? 'Sí vino' : 'Volver a confirmar'}
             </button>
           )}
         </div>
@@ -128,7 +128,7 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
           alCerrar={() => setCancelando(false)}
         >
           El horario de las {turno.hora} queda libre para otro cliente. El turno sigue en la agenda tachado, por si querés
-          volver a reservarlo.
+          volver a confirmarlo.
           {numero && ' Acordate de avisarle por WhatsApp.'}
         </Confirmar>
       )}

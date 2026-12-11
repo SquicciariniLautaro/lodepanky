@@ -4,7 +4,8 @@
 
 import assert from 'node:assert/strict'
 import {
-  agruparHoras, armarDia, diasReservables, enlaceCalendario, estadoDeTurno, horariosDeLaSemana, textoFranjas,
+  agruparHoras, armarDia, calendarioDelMes, diasReservables, enlaceCalendario, estadoDeTurno, horariosDeLaSemana,
+  mesesReservables, textoFranjas,
 } from '../src/servicios/agenda.js'
 import {
   aHora, aMinutos, diaSemana, diasEntre, duracionTexto, fechaLarga, fechaRelativa, horaFin, lunesDe, nombreMes,
@@ -124,6 +125,19 @@ probar('dias reservables: domingos y dias bloqueados cerrados', () => {
     dias.filter((dia) => !dia.abierto).map((dia) => dia.fecha),
     ['2026-12-11', '2026-12-13'],
   )
+})
+probar('calendario del mes: de lunes a domingo, con abiertos, cerrados y fuera de plazo', () => {
+  const dias = diasReservables({ hoy: '2026-12-29', diasAdelante: 6, horarios: HORARIOS, cerrados: ['2026-12-31'] })
+  assert.deepEqual(mesesReservables(dias), ['2026-12', '2027-01'])
+  // Diciembre 2026 empieza un martes y termina un jueves.
+  const diciembre = calendarioDelMes('2026-12', dias)
+  assert.equal(diciembre.length, 35)
+  assert.equal(diciembre[0], null)
+  assert.deepEqual(diciembre[1], { fecha: '2026-12-01', numero: 1, estado: 'fuera' })
+  assert.deepEqual(diciembre.slice(29).map((dia) => dia && `${dia.numero} ${dia.estado}`), ['29 abierto', '30 abierto', '31 cerrado', null, null, null])
+  const enero = calendarioDelMes('2027-01', dias)
+  assert.equal(enero.length % 7, 0)
+  assert.deepEqual(enero.filter((dia) => dia?.estado === 'abierto').map((dia) => dia.numero), [1, 2, 4])
 })
 probar('agrupa horas en mañana, tarde y noche', () => {
   const grupos = agruparHoras(['10:00', '13:40', '17:00', '19:59', '20:00', '22:00'])

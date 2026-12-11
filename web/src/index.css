@@ -243,12 +243,10 @@ body {
     }
   }
 
-  /* Barra de desplazamiento horizontal escondida (tira de dias). */
-  .sin-barra {
-    scrollbar-width: none;
-  }
-  .sin-barra::-webkit-scrollbar {
-    display: none;
+  /* Dias del almanaque: los que no se pueden elegir quedan como numeros
+     apagados, sin recuadro, para que resalten los disponibles. */
+  .casillero:disabled {
+    @apply border-transparent font-normal text-carbon-600;
   }
 }
 

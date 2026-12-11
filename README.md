@@ -4,7 +4,8 @@ Turnos online y panel de gestión para Lo de Panky, Barbería Studio (Alberdi 41
 Jujuy). Reemplaza la agenda de Gamulan. Dos caras sobre la misma base:
 
 - **Página de turnos** (`/`): el cliente elige servicio, día y hora libre, deja su nombre
-  y WhatsApp y reserva. Ve y cancela sus próximos turnos desde el mismo celular.
+  y WhatsApp y el turno queda confirmado. Ve y cancela sus próximos turnos
+  desde el mismo celular; para cambiar el día o la hora le escribe a Panky.
 - **Panel de Panky** (`/admin`): agenda del día y de la semana (anotar, editar, cancelar,
   borrar, marcar "no vino", recordatorio por WhatsApp), finanzas del mes (facturado,
   gastos, ganancia, por servicio, por medio de pago, clientes frecuentes, planilla para
@@ -19,6 +20,7 @@ Navegador ── HTTPS ──> Supabase (Postgres + usuarios + permisos)
 | --- | --- |
 | `web/` | Frontend: React 19, Vite, Tailwind v4. |
 | `web/src/publico/` | Las piezas de la página de turnos: pasos, confirmación, "tus turnos", horarios y contacto. |
+| `web/src/tijera/` | La tijera 3D de la portada, modelada por código con three.js. Se descarga después que la página; si el celular no puede con 3D, no se muestra. |
 | `web/src/panel/` | Las pantallas del panel: agenda, formulario y detalle de turno, finanzas (con los gráficos) y ajustes. |
 | `web/src/servicios/` | Cálculo puro: fechas, agenda (días reservables, huecos libres, estado de cada turno), finanzas, formato de plata y WhatsApp. |
 | `supabase/migrations/` | El esquema de la base, sus permisos y el cálculo de horarios libres, en archivos numerados. |
