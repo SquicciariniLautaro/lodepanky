@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { leerAgenda } from '../apiAdmin.js'
 import IconoWhatsApp from '../componentes/IconoWhatsApp.jsx'
+import { enlaceTurno } from '../enlaces.js'
 import { armarDia, estadoDeTurno, textoFranjas } from '../servicios/agenda.js'
 import { diaSemana, duracionTexto, fechaLarga, fechaPartes, horaFin, lunesDe, sumarDias } from '../servicios/fechas.js'
 import { pesos } from '../servicios/formato.js'
@@ -284,7 +285,7 @@ function TarjetaTurno({ turno, ahora, negocio, alAbrir }) {
       </button>
       {numero && estado === 'proximo' && (
         <a
-          href={enlaceWhatsApp(numero, mensajeRecordatorio(turno, negocio))}
+          href={enlaceWhatsApp(numero, mensajeRecordatorio(turno, negocio, enlaceTurno(turno.codigo)))}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`Mandarle un recordatorio a ${turno.cliente}`}

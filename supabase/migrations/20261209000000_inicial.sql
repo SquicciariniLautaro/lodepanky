@@ -404,7 +404,9 @@ as $$
     'estado', p_turno.estado,
     'cancelado_por', p_turno.cancelado_por,
     'medio_pago', p_turno.medio_pago,
-    'creado', p_turno.creado
+    'creado', p_turno.creado,
+    -- Para que Panky le pueda mandar al cliente el link de su turno.
+    'codigo', p_turno.codigo
   )
 $$;
 
@@ -567,7 +569,8 @@ begin
 end
 $$;
 
--- Los turnos de quien tiene los codigos (los guarda su navegador al reservar).
+-- Los turnos de quien tiene los codigos: los guarda su navegador al reservar, y
+-- tambien viajan en el link personal de cada turno (/#turno=CODIGO).
 -- Sin el codigo no se puede ver nada: es un numero al azar imposible de adivinar.
 create or replace function public.mis_turnos(p_codigos uuid[])
 returns jsonb
@@ -585,6 +588,7 @@ as $$
            'duracion', turno.duracion_minutos,
            'cliente', turno.cliente,
            'estado', turno.estado,
+           'cancelado_por', turno.cancelado_por,
            'pasado', turno.fecha + turno.hora <= public.ahora_local()
          ) order by turno.fecha, turno.hora), '[]'::jsonb)
     from public.turnos turno

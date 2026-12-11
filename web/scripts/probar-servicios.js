@@ -14,7 +14,7 @@ import {
 import { aCsv, clientesFrecuentes, resumirPeriodo, serieDelMes, totalesPorMes } from '../src/servicios/finanzas.js'
 import { leerPesos, miles, pesos, variacion } from '../src/servicios/formato.js'
 import {
-  enlaceWhatsApp, mensajeRecordatorio, mensajeReserva, numeroLegible, numeroWhatsApp, primerNombre,
+  codigoDelEnlace, enlaceDeTurno, enlaceWhatsApp, mensajeConfirmacion, mensajeRecordatorio, mensajeReserva, numeroLegible, numeroWhatsApp, primerNombre,
 } from '../src/servicios/whatsapp.js'
 
 let pasaron = 0
@@ -115,6 +115,20 @@ probar('mensajes con los datos del turno', () => {
   const recordatorio = mensajeRecordatorio(turno, { nombre: 'Lo de Panky', direccion: 'Alberdi 411' })
   assert.match(recordatorio, /Hola Lucas!/)
   assert.match(recordatorio, /Alberdi 411/)
+})
+
+probar('link personal del turno: se arma, se lee y viaja en los mensajes', () => {
+  const codigo = '5c918d0e-f638-45eb-a877-ef4e32b55bd8'
+  const enlace = enlaceDeTurno('https://ejemplo.com/lodepanky/', codigo)
+  assert.equal(enlace, `https://ejemplo.com/lodepanky/#turno=${codigo}`)
+  assert.equal(codigoDelEnlace(new URL(enlace).hash), codigo)
+  for (const malo of ['', '#', '#turno=', '#turno=123', `#turno=${codigo}x`, `#otro=${codigo}`, null]) assert.equal(codigoDelEnlace(malo), '')
+  const turno = { cliente: 'Lucas', servicio: 'Corte', precio: 15000, fecha: '2026-12-10', hora: '10:40', duracion: 40 }
+  const negocio = { nombre: 'Lo de Panky', direccion: '' }
+  for (const mensaje of [mensajeReserva(turno, enlace), mensajeRecordatorio(turno, negocio, enlace), mensajeConfirmacion(turno, negocio, enlace)]) {
+    assert.ok(mensaje.includes(enlace))
+  }
+  assert.ok(!mensajeReserva(turno).includes('Ver o cancelar'))
 })
 
 console.log('\nagenda')

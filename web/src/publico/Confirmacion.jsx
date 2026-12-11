@@ -3,6 +3,7 @@
 // avisar por WhatsApp y agendarlo en su calendario.
 
 import IconoWhatsApp from '../componentes/IconoWhatsApp.jsx'
+import { enlaceTurno } from '../enlaces.js'
 import { enlaceCalendario, enlaceMapa } from '../servicios/agenda.js'
 import { duracionTexto, fechaLarga, horaFin } from '../servicios/fechas.js'
 import { pesos } from '../servicios/formato.js'
@@ -47,14 +48,18 @@ export default function Confirmacion({ turno, negocio, alOtroTurno }) {
 
       <div className="mt-5 grid gap-2.5">
         <a
-          href={enlaceWhatsApp(negocio.whatsapp, mensajeReserva(turno))}
+          href={enlaceWhatsApp(negocio.whatsapp, mensajeReserva(turno, enlaceTurno(turno.codigo)))}
           target="_blank"
           rel="noopener noreferrer"
           className="boton boton-verde w-full py-3"
         >
           <IconoWhatsApp />
-          Avisarle a Panky por WhatsApp
+          Recibir mi turno por WhatsApp
         </a>
+        <p className="mb-1 text-center text-xs leading-relaxed text-carbon-300">
+          Se abre el chat con la barbería y el mensaje ya escrito: tocá enviar y te quedan ahí los datos y el link para verlo o
+          cancelarlo.
+        </p>
         <div className="grid grid-cols-2 gap-2.5">
           <a
             href={enlaceCalendario(turno, negocio)}
@@ -70,8 +75,7 @@ export default function Confirmacion({ turno, negocio, alOtroTurno }) {
         </div>
       </div>
       <p className="mt-4 text-center text-xs leading-relaxed text-carbon-400">
-        Si no podés venir, cancelalo desde esta misma página (queda guardado en tu celular). Para cambiar el día o la hora,
-        escribinos por WhatsApp.
+        También lo encontrás en “Mis turnos”, en esta misma página.
       </p>
     </div>
   )

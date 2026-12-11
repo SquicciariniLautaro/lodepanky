@@ -7,19 +7,24 @@
 const TURNOS = 'lodepanky-turnos'
 const DATOS = 'lodepanky-datos'
 
+// Si el navegador no deja guardar (privado, memoria llena), se recuerda al menos
+// mientras la pagina esta abierta.
+const respaldo = {}
+
 function leer(clave, porDefecto) {
   try {
-    return JSON.parse(localStorage.getItem(clave)) ?? porDefecto
+    return JSON.parse(localStorage.getItem(clave)) ?? respaldo[clave] ?? porDefecto
   } catch {
-    return porDefecto
+    return respaldo[clave] ?? porDefecto
   }
 }
 
 function guardar(clave, valor) {
   try {
     localStorage.setItem(clave, JSON.stringify(valor))
+    delete respaldo[clave]
   } catch {
-    // Navegacion privada o memoria llena: la pagina sigue andando sin recordar.
+    respaldo[clave] = valor
   }
 }
 

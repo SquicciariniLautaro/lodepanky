@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { cambiarEstadoTurno, eliminarTurno } from '../apiAdmin.js'
 import IconoWhatsApp from '../componentes/IconoWhatsApp.jsx'
 import Modal, { Confirmar } from '../componentes/Modal.jsx'
+import { enlaceTurno } from '../enlaces.js'
 import { estadoDeTurno } from '../servicios/agenda.js'
 import { duracionTexto, fechaLarga, horaFin } from '../servicios/fechas.js'
 import { pesos } from '../servicios/formato.js'
@@ -23,7 +24,9 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
   const [cancelando, setCancelando] = useState(false)
 
   const numero = numeroWhatsApp(turno.telefono)
-  const mensaje = turno.origen === 'panel' && estado === 'proximo' ? mensajeConfirmacion(turno, negocio) : mensajeRecordatorio(turno, negocio)
+  // El link personal del cliente va en el mensaje: con eso ve o cancela su turno.
+  const enlace = enlaceTurno(turno.codigo)
+  const mensaje = (turno.origen === 'panel' ? mensajeConfirmacion : mensajeRecordatorio)(turno, negocio, enlace)
 
   function cambiarEstado(nuevo, exito) {
     ejecutar(() => cambiarEstadoTurno(turno.id, nuevo), {
@@ -73,6 +76,18 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
                 : 'Mandarle un recordatorio'
               : 'Escribirle por WhatsApp'}
           </a>
+        )}
+        {estado === 'proximo' && (
+          <button
+            type="button"
+            className="boton boton-borde w-full"
+            disabled={ocupado}
+            onClick={() =>
+              ejecutar(() => navigator.clipboard.writeText(enlace), { exito: 'Link copiado: pegáselo en el chat al cliente' })
+            }
+          >
+            Copiar el link del turno
+          </button>
         )}
 
         <div className="grid grid-cols-2 gap-2">

@@ -104,11 +104,29 @@ Desde el panel (`/admin` → `Ajustes`):
   ofrece un turno (viene en 40, como tenía en Gamulan) y con cuánta anticipación mínima
   se puede reservar.
 
-## Paso 7 - Comprobaciones
+## Paso 7 - Respuesta automática de WhatsApp (gratis)
+
+Al reservar, el cliente toca *Recibir mi turno por WhatsApp* y le manda a Panky un mensaje
+ya escrito con su turno y su link. Para que le llegue una respuesta sola, en el celular de
+Panky, con la app gratuita **WhatsApp Business**:
+
+1. `Herramientas para la empresa` → `Mensaje de ausencia` → activar *Enviar mensaje de ausencia*.
+2. Mensaje, por ejemplo: *¡Gracias por escribirnos! Si sacaste tu turno por la página, ya
+   está confirmado 💈 Te esperamos en Alberdi 411, Perico. Cualquier cosa te respondemos
+   por acá.*
+3. *Horario*: `Enviar siempre`.
+
+El celular tiene que estar prendido y con internet. Es el mismo texto para todos los que
+escriban, por eso no conviene que diga día ni hora. Probalo desde otro celular antes de
+darlo por hecho, incluso escribiendo dos veces seguidas. Los nombres del menú pueden variar
+según la versión.
+
+## Paso 8 - Comprobaciones
 
 - [ ] La página muestra los dos servicios con sus precios y deja reservar un turno.
 - [ ] Ese turno aparece en `/admin` → `Agenda`, con el cliente y su WhatsApp.
 - [ ] En la página, "Tu turno confirmado" → `Cancelar` lo libera (en el panel queda tachado).
+- [ ] El link del mensaje de WhatsApp, abierto desde **otro** celular, muestra ese turno y ninguno más.
 - [ ] Recargar estando en `/admin` no da 404 y la sesión sigue abierta.
 - [ ] Lo mismo desde un iPhone y un Android.
 - [ ] Las pruebas de seguridad, desde tu PC, en la carpeta `web`:

@@ -4,8 +4,10 @@ Turnos online y panel de gestión para Lo de Panky, Barbería Studio (Alberdi 41
 Jujuy). Reemplaza la agenda de Gamulan. Dos caras sobre la misma base:
 
 - **Página de turnos** (`/`): el cliente elige servicio, día y hora libre, deja su nombre
-  y WhatsApp y el turno queda confirmado. Ve y cancela sus próximos turnos
-  desde el mismo celular; para cambiar el día o la hora le escribe a Panky.
+  y WhatsApp y el turno queda confirmado. En "Mis turnos" ve y cancela los
+  suyos sin registrarse: los recuerda su celular, y cada turno tiene un link personal
+  (`/#turno=CODIGO`) que sirve desde cualquier otro. Para cambiar el día o la hora le
+  escribe a Panky.
 - **Panel de Panky** (`/admin`): agenda del día y de la semana (anotar, editar, cancelar,
   borrar, marcar "no vino", recordatorio por WhatsApp), finanzas del mes (facturado,
   gastos, ganancia, por servicio, por medio de pago, clientes frecuentes, planilla para

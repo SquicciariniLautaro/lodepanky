@@ -42,13 +42,31 @@ export function enlaceWhatsApp(numero, texto = '') {
   return `https://wa.me/${destino}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 }
 
-// Lo que el cliente le manda a la barberia despues de reservar.
-export function mensajeReserva(turno) {
+// El link personal de un turno: quien lo abre ve ese turno y lo puede cancelar,
+// sin registrarse y desde cualquier celular. El codigo es un numero al azar
+// imposible de adivinar. Va despues del "#" porque esa parte de la direccion el
+// navegador no la manda a ningun servidor.
+export function enlaceDeTurno(sitio, codigo) {
+  return `${sitio}#turno=${codigo}`
+}
+
+// "#turno=CODIGO" -> "CODIGO", o '' si no es un link de turno.
+export function codigoDelEnlace(parte) {
+  const hallado = /^#turno=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(String(parte || '').trim())
+  return hallado ? hallado[1].toLowerCase() : ''
+}
+
+// Lo que el cliente le manda a la barberia despues de reservar. Con el link, el
+// turno le queda guardado en su propio chat.
+export function mensajeReserva(turno, enlace = '') {
   return [
     `Hola! Soy ${turno.cliente}. Saqué un turno desde la página:`,
     `• ${turno.servicio} (${pesos(turno.precio)})`,
     `• ${capitalizar(fechaLarga(turno.fecha))} a las ${turno.hora} hs`,
-  ].join('\n')
+    enlace ? `Ver o cancelar mi turno: ${enlace}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 // Lo que el cliente le manda a la barberia para mover su turno.
@@ -57,23 +75,26 @@ export function mensajeCambio(turno) {
 }
 
 // Lo que la barberia le manda al cliente para recordarle el turno.
-export function mensajeRecordatorio(turno, negocio) {
+export function mensajeRecordatorio(turno, negocio, enlace = '') {
   return [
     `Hola ${primerNombre(turno.cliente)}! Te escribimos de ${negocio.nombre} 💈`,
     `Te recordamos tu turno: ${capitalizar(fechaLarga(turno.fecha))} a las ${turno.hora} hs (${turno.servicio}).`,
     negocio.direccion ? `📍 ${negocio.direccion}` : '',
-    'Si no podés venir, avisanos así le damos el lugar a otro. ¡Gracias!',
+    enlace
+      ? `Si no podés venir, cancelalo acá así le damos el lugar a otro: ${enlace}`
+      : 'Si no podés venir, avisanos así le damos el lugar a otro. ¡Gracias!',
   ]
     .filter(Boolean)
     .join('\n')
 }
 
 // Para cuando la barberia anota un turno a mano y quiere confirmarlo.
-export function mensajeConfirmacion(turno, negocio) {
+export function mensajeConfirmacion(turno, negocio, enlace = '') {
   return [
     `Hola ${primerNombre(turno.cliente)}! Te confirmo el turno en ${negocio.nombre} 💈`,
     `${capitalizar(fechaLarga(turno.fecha))} de ${turno.hora} a ${horaFin(turno.hora, turno.duracion)} hs · ${turno.servicio} (${pesos(turno.precio)}).`,
     negocio.direccion ? `📍 ${negocio.direccion}` : '',
+    enlace ? `Ver o cancelar tu turno: ${enlace}` : '',
   ]
     .filter(Boolean)
     .join('\n')

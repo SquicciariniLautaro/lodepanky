@@ -5,15 +5,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { Link } from 'react-router'
-import { MODO_PRUEBA, leerDatosPublicos, leerHorariosLibres, leerMisTurnos, reservarTurno } from './api.js'
+import { MODO_PRUEBA, leerDatosPublicos, leerHorariosLibres, reservarTurno } from './api.js'
 import Logo from './componentes/Logo.jsx'
 import Pie from './componentes/Pie.jsx'
 import { NEGOCIO } from './negocio.js'
 import Confirmacion from './publico/Confirmacion.jsx'
 import Info from './publico/Info.jsx'
-import MisTurnos from './publico/MisTurnos.jsx'
+import { TurnosProximos, VentanaMisTurnos, esProximo } from './publico/MisTurnos.jsx'
 import { ElegirDia, ElegirHora, ElegirServicio, Paso } from './publico/Pasos.jsx'
-import { codigosGuardados, datosGuardados, olvidarTurnos, recordarDatos, recordarTurno } from './publico/memoria.js'
+import { datosGuardados, recordarDatos, recordarTurno } from './publico/memoria.js'
+import { useMisTurnos } from './publico/useMisTurnos.js'
 import { diasReservables, textoFranjas } from './servicios/agenda.js'
 import { diaSemana, fechaRelativa } from './servicios/fechas.js'
 import { pesos } from './servicios/formato.js'
@@ -81,24 +82,8 @@ function Pagina({ datos }) {
   const franjasHoy = horarios.filter((franja) => franja.dia === diaSemana(hoy))
   const cerradoHoy = datos.cerrados.includes(hoy)
 
-  // Turnos que este celular saco antes (para "Tus proximos turnos").
-  const [misTurnos, setMisTurnos] = useState([])
-  const leerMios = useCallback(async () => {
-    const codigos = codigosGuardados()
-    if (!codigos.length) return setMisTurnos([])
-    try {
-      const turnos = await leerMisTurnos(codigos)
-      setMisTurnos(turnos)
-      // Los que ya pasaron o se cancelaron no hace falta seguir guardandolos.
-      const viejos = turnos.filter((turno) => turno.pasado || turno.estado !== 'reservado').map((turno) => turno.codigo)
-      if (viejos.length) olvidarTurnos(viejos)
-    } catch {
-      // Si falla, simplemente no se muestran.
-    }
-  }, [])
-  useEffect(() => {
-    leerMios()
-  }, [leerMios])
+  const mios = useMisTurnos()
+  const porVenir = (mios.turnos || []).filter(esProximo).length
 
   const [confirmado, setConfirmado] = useState(null)
   const reserva = useRef(null)
@@ -106,7 +91,7 @@ function Pagina({ datos }) {
   // Al cancelar, el horario vuelve a estar libre: se releen los turnos y las horas.
   const [cancelados, setCancelados] = useState(0)
   function alCancelar() {
-    leerMios()
+    mios.leer()
     setCancelados((n) => n + 1)
   }
 
@@ -145,6 +130,17 @@ function Pagina({ datos }) {
           )}
         </p>
 
+        <button type="button" className="boton boton-borde mt-5 w-full sm:w-auto" onClick={mios.abrir}>
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+            <path d="M3.5 10h17M8 3v4M16 3v4" strokeLinecap="round" />
+          </svg>
+          Mis turnos
+          {porVenir > 0 && (
+            <span className="cifras rounded-full bg-crema px-1.5 text-xs leading-5 text-carbon-950">{porVenir}</span>
+          )}
+        </button>
+
         {negocio.aviso && (
           <p className="mt-5 rounded-2xl border border-rojo/40 bg-rojo/10 px-4 py-3 text-sm leading-relaxed text-crema">
             {negocio.aviso}
@@ -157,7 +153,7 @@ function Pagina({ datos }) {
       </aside>
 
       <div className="mt-8 grid min-w-0 grid-cols-1 content-start gap-4 lg:mt-0">
-        {!confirmado && <MisTurnos turnos={misTurnos} hoy={hoy} negocio={negocio} alCambiar={alCancelar} />}
+        {!confirmado && <TurnosProximos turnos={mios.turnos || []} hoy={hoy} negocio={negocio} alCambiar={alCancelar} />}
 
         <div ref={reserva} className="tarjeta scroll-mt-4 p-5 sm:p-7">
           {confirmado ? (
@@ -166,7 +162,7 @@ function Pagina({ datos }) {
               negocio={negocio}
               alOtroTurno={() => {
                 setConfirmado(null)
-                leerMios()
+                mios.leer()
               }}
             />
           ) : (
@@ -185,6 +181,19 @@ function Pagina({ datos }) {
           <Info negocio={negocio} horarios={horarios} hoy={hoy} />
         </div>
       </div>
+
+      {mios.abierta && (
+        <VentanaMisTurnos
+          turnos={mios.turnos}
+          error={mios.error}
+          sinEncontrar={mios.sinEncontrar}
+          hoy={hoy}
+          negocio={negocio}
+          alCambiar={alCancelar}
+          alReintentar={() => mios.leer()}
+          alCerrar={mios.cerrar}
+        />
+      )}
     </main>
   )
 }

@@ -205,6 +205,8 @@ await probar('con el codigo se ve el turno (sin telefono); sin el codigo, nada',
   assert.equal(mios[0].pasado, false)
   assert.ok(!('telefono' in mios[0]))
   assert.deepEqual(await rpc('mis_turnos', { p_codigos: [] }), [])
+  // El telefono de otro no sirve para ver sus turnos: solo se acepta el codigo.
+  await rechaza(rpc('mis_turnos', { p_codigos: ['5493884000001'] }), /invalid input syntax for type uuid/)
 })
 await probar('el cliente no puede cambiar su turno por otro lado que no sea cancelarlo', async () => {
   const [{ id }] = await sql(`select id from public.turnos where codigo = $1`, [primero.codigo])
@@ -215,6 +217,7 @@ await probar('el cliente cancela su turno y el horario queda libre', async () =>
   await rpc('cancelar_mi_turno', { p_codigo: primero.codigo })
   const [fila] = await sql(`select estado, cancelado_por from public.turnos where codigo = $1`, [primero.codigo])
   assert.deepEqual(fila, { estado: 'cancelado', cancelado_por: 'cliente' })
+  assert.equal((await rpc('mis_turnos', { p_codigos: [primero.codigo] }))[0].cancelado_por, 'cliente')
   assert.equal((await libres(CORTE))[0], '10:00')
   await rechaza(rpc('cancelar_mi_turno', { p_codigo: primero.codigo }), /ya estaba cancelado/)
   await rechaza(rpc('cancelar_mi_turno', { p_codigo: '00000000-0000-0000-0000-000000000000' }), /No encontramos/)
@@ -246,7 +249,7 @@ await probar('es_admin reconoce el correo sin importar mayusculas', async () => 
 await probar('agenda_datos trae los turnos con cliente y telefono', async () => {
   const agenda = await admin('agenda_datos', { p_desde: martes, p_hasta: martes })
   assert.ok(agenda.turnos.length >= 4)
-  assert.ok(agenda.turnos.every((turno) => turno.fecha === martes && 'telefono' in turno))
+  assert.ok(agenda.turnos.every((turno) => turno.fecha === martes && 'telefono' in turno && /^[0-9a-f-]{36}$/.test(turno.codigo)))
   assert.match(agenda.ahora, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
   await rechaza(admin('agenda_datos', { p_desde: martes, p_hasta: '2099-01-01' }), /Rango de fechas inválido/)
 })
