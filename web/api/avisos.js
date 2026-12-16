@@ -19,8 +19,8 @@
 // secretas las carga el dueno de la cuenta a mano, nunca van en el codigo:
 //   VITE_SUPABASE_URL          la misma direccion que usa la pagina
 //   SUPABASE_CLAVE_SECRETA     SECRETA. Supabase > Project Settings > API Keys >
-//                              "secret" (sb_secret_...). Solo puede llamar a
-//                              tomar_avisos, marcar_aviso y encolar_recordatorios.
+//                              "secret" (sb_secret_...). Tambien la usa
+//                              api/recuperar.js para el link de la contraseña.
 //   SMTP_USUARIO               la cuenta de Gmail que manda los mails
 //   SMTP_CLAVE                 SECRETA. "Contraseña de aplicacion" de esa cuenta
 //                              de Google (no la contrasena normal).
@@ -30,45 +30,11 @@
 //   CRON_SECRET                opcional: si esta, solo el cron de Vercel puede
 //                              pedir los recordatorios.
 
-import { createClient } from '@supabase/supabase-js'
 import nodemailer from 'nodemailer'
 import { armarCorreo } from '../src/servicios/correos.js'
+import { clienteBase, configuracion } from './_conf.js'
 
 const POR_VUELTA = 20
-
-function configuracion() {
-  const entorno = process.env
-  const sitio = (
-    entorno.SITIO_URL ||
-    (entorno.VERCEL_PROJECT_PRODUCTION_URL ? `https://${entorno.VERCEL_PROJECT_PRODUCTION_URL}` : '')
-  ).replace(/\/+$/, '')
-  const faltan = [
-    ['VITE_SUPABASE_URL', entorno.VITE_SUPABASE_URL],
-    ['SUPABASE_CLAVE_SECRETA', entorno.SUPABASE_CLAVE_SECRETA],
-    ['SMTP_USUARIO', entorno.SMTP_USUARIO],
-    ['SMTP_CLAVE', entorno.SMTP_CLAVE],
-    ['SITIO_URL', sitio],
-  ]
-    .filter(([, valor]) => !valor)
-    .map(([nombre]) => nombre)
-
-  return {
-    faltan,
-    sitio,
-    supabaseUrl: entorno.VITE_SUPABASE_URL,
-    supabaseClave: entorno.SUPABASE_CLAVE_SECRETA,
-    smtp: {
-      host: entorno.SMTP_SERVIDOR || 'smtp.gmail.com',
-      port: Number(entorno.SMTP_PUERTO) || 465,
-      secure: (Number(entorno.SMTP_PUERTO) || 465) === 465,
-      auth: { user: entorno.SMTP_USUARIO, pass: entorno.SMTP_CLAVE },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 20000,
-    },
-    cronSecreto: entorno.CRON_SECRET || '',
-  }
-}
 
 export default async function handler(pedido, respuesta) {
   respuesta.setHeader('Cache-Control', 'no-store')
@@ -84,9 +50,7 @@ export default async function handler(pedido, respuesta) {
     return respuesta.status(503).json({ error: 'Los mails todavía no están configurados.' })
   }
 
-  const base = createClient(conf.supabaseUrl, conf.supabaseClave, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const base = clienteBase(conf)
 
   const resultado = { recordatorios: 0, enviados: 0, fallidos: 0 }
 

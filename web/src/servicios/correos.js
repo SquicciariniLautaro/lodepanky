@@ -133,6 +133,24 @@ export function armarCorreo({ tipo, datos }, sitio) {
   }
 }
 
+// El mail con el link para elegir la contraseña del panel. "primeraVez" cambia
+// el texto: todavia no tenia contraseña (recien lo dieron de alta).
+export function armarCorreoClave({ enlace, negocio = {}, primeraVez = false }, sitio) {
+  const nombre = negocio.nombre || 'Lo de Panky'
+  return armar(
+    { negocio: { ...negocio, nombre }, sitio, paraElLocal: true },
+    {
+      asunto: primeraVez ? `Elegí tu contraseña para el panel de ${nombre}` : `Cambiar la contraseña del panel de ${nombre}`,
+      titulo: primeraVez ? 'Elegí tu contraseña' : 'Cambiá tu contraseña',
+      intro: primeraVez
+        ? 'Ya podés usar el panel para ver tus turnos y finanzas. Tocá el botón para elegir tu contraseña.'
+        : 'Pediste cambiar la contraseña del panel. Tocá el botón para elegir una nueva.',
+      boton: { texto: 'Elegir mi contraseña', enlace },
+      nota: 'El link sirve una sola vez y vence en una hora. Si no lo pediste vos, ignorá este mail: tu contraseña sigue igual.',
+    },
+  )
+}
+
 // --- Diseno ------------------------------------------------------------------
 
 function armar({ negocio, sitio, paraElLocal = false }, contenido) {

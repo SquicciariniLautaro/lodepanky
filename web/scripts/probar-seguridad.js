@@ -102,6 +102,7 @@ for (const [nombre, cuerpo] of [
   ['tomar_avisos', { p_limite: 5 }],
   ['marcar_aviso', { p_id: 1 }],
   ['encolar_recordatorios', {}],
+  ['datos_link_clave', { p_correo: 'prueba@example.com' }],
 ]) {
   const respuesta = await rpc(nombre, cuerpo)
   informar(respuesta.status >= 400, `"${nombre}" rechazada`, `estado ${respuesta.status}`)

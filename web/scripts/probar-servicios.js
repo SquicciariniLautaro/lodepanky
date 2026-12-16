@@ -12,7 +12,8 @@ import {
   rangoDelMes, sumarDias, sumarMeses,
 } from '../src/servicios/fechas.js'
 import { aCsv, clientesFrecuentes, resumirPeriodo, serieDelMes, totalesPorMes } from '../src/servicios/finanzas.js'
-import { armarCorreo, escapar } from '../src/servicios/correos.js'
+import { armarCorreo, armarCorreoClave, escapar } from '../src/servicios/correos.js'
+import { enlaceDeClave, problemaDeClave, tokenDelEnlace } from '../src/servicios/clave.js'
 import { correoValido, leerPesos, miles, pesos, variacion } from '../src/servicios/formato.js'
 import {
   codigoDelEnlace, enlaceDeTurno, enlaceWhatsApp, mensajeConfirmacion, mensajeRecordatorio, mensajeReserva, numeroLegible, numeroWhatsApp, primerNombre,
@@ -328,6 +329,34 @@ probar('aviso a Panky: datos del cliente, panel y responder al cliente', () => {
 })
 probar('escapar', () => {
   assert.equal(escapar(`<a href="x">'&'</a>`), '&#60;a href=&#34;x&#34;&#62;&#39;&#38;&#39;&#60;/a&#62;')
+})
+
+console.log('\ncontraseña del panel')
+probar('link para elegir contraseña: ida y vuelta', () => {
+  const enlace = enlaceDeClave(SITIO, 'abc123DEF456_-x')
+  assert.equal(enlace, `${SITIO}/admin#clave=abc123DEF456_-x`)
+  assert.equal(tokenDelEnlace(new URL(enlace).hash), 'abc123DEF456_-x')
+})
+probar('link para elegir contraseña: se ignora lo que no es un codigo', () => {
+  assert.equal(tokenDelEnlace(''), '')
+  assert.equal(tokenDelEnlace('#turno=ABC123'), '')
+  assert.equal(tokenDelEnlace('#clave=corto'), '')
+  assert.equal(tokenDelEnlace('#clave=<script>alert(1)</script>'), '')
+})
+probar('contraseña nueva: largo y repetida', () => {
+  assert.match(problemaDeClave('1234567', '1234567'), /al menos 8/)
+  assert.match(problemaDeClave('12345678', '12345679'), /no son iguales/)
+  assert.match(problemaDeClave('x'.repeat(73), 'x'.repeat(73)), /demasiado larga/)
+  assert.equal(problemaDeClave('panky2026', 'panky2026'), '')
+})
+probar('mail de la contraseña: primera vez y olvido', () => {
+  const enlace = enlaceDeClave(SITIO, 'abc123DEF456')
+  const primera = armarCorreoClave({ enlace, negocio: { nombre: 'Lo de Panky' }, primeraVez: true }, SITIO)
+  assert.equal(primera.asunto, 'Elegí tu contraseña para el panel de Lo de Panky')
+  assert.ok(primera.html.includes(enlace))
+  assert.ok(primera.texto.includes(enlace))
+  const olvido = armarCorreoClave({ enlace, negocio: {} }, SITIO)
+  assert.equal(olvido.asunto, 'Cambiar la contraseña del panel de Lo de Panky')
 })
 
 console.log(`\n${pasaron} pasaron, ${fallaron} fallaron`)

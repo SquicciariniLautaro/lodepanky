@@ -514,10 +514,25 @@ await probar('nadie mas que el servidor ve la tabla de avisos', async () => {
   await rechaza(como('anon', null, 'select * from public.avisos'), /permission denied/)
   await rechaza(como('authenticated', ADMIN, 'select * from public.avisos'), /permission denied/)
   // Las funciones del servidor de mails: ni el visitante ni un administrador.
-  for (const [nombre, argumentos] of [['tomar_avisos', { p_limite: 5 }], ['marcar_aviso', { p_id: 1 }], ['encolar_recordatorios', {}]]) {
+  for (const [nombre, argumentos] of [
+    ['tomar_avisos', { p_limite: 5 }],
+    ['marcar_aviso', { p_id: 1 }],
+    ['encolar_recordatorios', {}],
+    ['datos_link_clave', { p_correo: 'panky@example.com' }],
+  ]) {
     await rechaza(rpc(nombre, argumentos), /permission denied/)
     await rechaza(admin(nombre, argumentos), /permission denied/)
   }
+})
+
+// ===========================================================================
+console.log('\nlink para elegir la contraseña')
+await probar('el servidor sabe quien es administrador, sin importar mayusculas ni espacios', async () => {
+  const si = await servidor('datos_link_clave', { p_correo: ' Panky@Example.com ' })
+  assert.equal(si.es_admin, true)
+  assert.equal(si.negocio.nombre, 'Lo de Panky')
+  assert.equal((await servidor('datos_link_clave', { p_correo: 'cliente@mail.com' })).es_admin, false)
+  assert.equal((await servidor('datos_link_clave', { p_correo: null })).es_admin, false)
 })
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\ntodo bien')

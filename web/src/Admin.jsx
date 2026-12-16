@@ -7,10 +7,12 @@ import { Link } from 'react-router'
 import { alVencerSesion, cerrarSesion, leerAjustes, verSesion } from './apiAdmin.js'
 import { MODO_PRUEBA } from './api.js'
 import Logo from './componentes/Logo.jsx'
+import ElegirClave from './ElegirClave.jsx'
 import Login from './Login.jsx'
 import Agenda from './panel/Agenda.jsx'
 import Ajustes from './panel/Ajustes.jsx'
 import Finanzas from './panel/Finanzas.jsx'
+import { tokenDelEnlace } from './servicios/clave.js'
 
 const ESTILO_AVISOS = {
   style: { background: '#202024', color: '#f4f0e8', border: '1px solid #3b3b42', fontSize: '14px' },
@@ -24,6 +26,14 @@ const SECCIONES = [
 
 export default function Admin() {
   const [sesion, setSesion] = useState(null)
+  // El codigo del link del mail para elegir contraseña (/admin#clave=...).
+  const [token, setToken] = useState(() => tokenDelEnlace(window.location.hash))
+
+  // Saca el codigo de la direccion, para que no quede en el historial.
+  function olvidarToken() {
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    setToken('')
+  }
 
   useEffect(() => {
     verSesion()
@@ -32,7 +42,7 @@ export default function Admin() {
     return alVencerSesion(() => setSesion({ activa: false }))
   }, [])
 
-  if (!sesion) {
+  if (!sesion && !token) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Logo className="h-20 w-20 animate-pulse" />
@@ -43,7 +53,16 @@ export default function Admin() {
   return (
     <>
       <Toaster position="top-center" toastOptions={ESTILO_AVISOS} />
-      {sesion.activa ? (
+      {token ? (
+        <ElegirClave
+          token={token}
+          alEntrar={(nueva) => {
+            olvidarToken()
+            setSesion(nueva)
+          }}
+          alCancelar={olvidarToken}
+        />
+      ) : sesion.activa ? (
         <Panel correo={sesion.correo} alSalir={() => setSesion({ activa: false })} />
       ) : (
         <Login alEntrar={setSesion} />

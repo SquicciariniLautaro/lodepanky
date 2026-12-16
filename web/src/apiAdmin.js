@@ -98,6 +98,53 @@ export async function iniciarSesion(correo, clave) {
   return { activa: true, correo: data.user.email }
 }
 
+// "Primera vez u olvidaste tu contraseña": el servidor (api/recuperar.js) manda
+// el link por mail si el correo es de un administrador. Contesta igual si no lo
+// es, asi que aca no se sabe si salio o no.
+export async function pedirLinkClave(correo) {
+  if (MODO_PRUEBA) return
+
+  let respuesta
+  try {
+    respuesta = await fetch('/api/recuperar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ correo: correo.trim() }),
+    })
+  } catch {
+    throw new ErrorApi(SIN_CONEXION)
+  }
+  if (respuesta.ok) return
+  const datos = await respuesta.json().catch(() => ({}))
+  throw new ErrorApi(datos.error || 'No se pudo mandar el mail. Probá de nuevo en un rato.', respuesta.status)
+}
+
+// Canjea el codigo del link (#clave=...) y guarda la contraseña nueva. Queda
+// con la sesion iniciada.
+export async function elegirClave(token, clave) {
+  if (MODO_PRUEBA) return iniciarSesion('prueba@local', clave)
+
+  const canje = await cliente().auth.verifyOtp({ token_hash: token, type: 'recovery' })
+  if (canje.error) {
+    if (!canje.error.status) throw new ErrorApi(SIN_CONEXION)
+    throw new ErrorApi('Este link ya se usó o venció. Pedí uno nuevo desde "¿Primera vez u olvidaste tu contraseña?".', 401)
+  }
+
+  const cambio = await cliente().auth.updateUser({ password: clave })
+  if (cambio.error) {
+    if (cambio.error.code === 'same_password') throw new ErrorApi('Tiene que ser distinta de la que tenías.', 422)
+    if (cambio.error.code === 'weak_password') throw new ErrorApi('Esa contraseña es muy fácil. Probá con otra más larga.', 422)
+    if (!cambio.error.status) throw new ErrorApi(SIN_CONEXION)
+    throw new ErrorApi('No se pudo guardar la contraseña. Probá de nuevo.', cambio.error.status)
+  }
+
+  if ((await llamar('es_admin')) !== true) {
+    await cliente().auth.signOut({ scope: 'local' })
+    throw new ErrorApi('Ese mail no tiene acceso al panel.', 401)
+  }
+  return { activa: true, correo: cambio.data.user.email }
+}
+
 export async function cerrarSesion() {
   if (MODO_PRUEBA) {
     sessionStorage.removeItem(MARCA_PRUEBA)

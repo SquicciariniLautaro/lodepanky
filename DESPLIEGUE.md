@@ -35,6 +35,7 @@ Las migraciones están en `supabase/migrations/` y se aplican **en orden**, de a
 | Orden | Archivo | Qué trae |
 | --- | --- | --- |
 | 1 | `20261209000000_inicial.sql` | Todo: configuración, servicios (Corte $15.000 · 40 min y Corte y barba $17.000 · 45 min), horarios (los mismos que tenía en Gamulan), días cerrados, turnos, gastos, administradores, avisos por mail, el cálculo de horarios libres, las funciones de la página, del panel y del servidor de mails, y los permisos. |
+| 2 | `20261216000000_link_de_clave.sql` | La función con la que el servidor revisa si un mail es administrador antes de mandarle el link para elegir la contraseña. |
 
 Para cada una:
 
@@ -57,22 +58,25 @@ turnos inventados.
 - **Allow new users to sign up**: apagado. Nadie puede crearse una cuenta solo.
 - **Confirm email**: prendido.
 
-## Paso 4 - Crear el usuario de Panky
+## Paso 4 - Dar acceso al panel
 
-1. En el `SQL Editor`, con el correo de Panky (en minúsculas):
+1. En el `SQL Editor`, con el correo de cada persona (en minúsculas):
 
    ```sql
    insert into public.administradores (correo) values ('correo.de.panky@gmail.com');
    ```
 
-2. `Authentication` → `Users` → `Add user` → `Create new user`:
-   - *Email*: el mismo correo.
-   - *Password*: la elige Panky, o se la pasás por un canal privado.
-   - *Auto Confirm User*: marcado.
+2. Esa persona entra a `/admin`, toca **¿Primera vez u olvidaste tu contraseña?**, pone su
+   mail y le llega un link para elegir su contraseña. Así nadie más la sabe.
+   - Si todavía no tenía usuario, el servidor se lo crea solo (ya confirmado).
+   - El link sirve una vez y vence en una hora. Se puede pedir uno cada 2 minutos.
+   - Necesita los mails configurados (Paso 7). Si todavía no lo están, se puede crear a
+     mano: `Authentication` → `Users` → `Add user` → `Create new user`, con *Auto Confirm
+     User* marcado.
 
-Un usuario cuyo correo no figura en `administradores` puede iniciar sesión pero no ve ni
-toca nada. Para sumar a otra persona (por ejemplo, un segundo barbero) se repiten los
-dos pasos con su correo.
+Un usuario cuyo correo no figura en `administradores` no recibe el link, y aunque inicie
+sesión no ve ni toca nada. Para sumar a otra persona (por ejemplo, un segundo barbero) se
+repite lo mismo con su correo.
 
 ## Paso 5 - Conectar el frontend
 
@@ -204,5 +208,7 @@ Este modo no existe en el sitio publicado.
 | La página carga pero no muestra servicios | Que la migración se haya corrido entera y que haya servicios marcados como "se puede reservar". |
 | No aparecen horarios para ningún día | Los horarios de atención en `Ajustes`, y que la fecha esté dentro de "días para adelante". |
 | "Correo o contraseña incorrectos" con la contraseña bien | Que el correo esté en `administradores` (en minúsculas) y que el usuario esté confirmado. |
+| No llega el link para elegir la contraseña | Que el mail esté en `administradores`, revisar spam, y en Vercel → `Logs` buscar `[recuperar]`. Se manda uno cada 2 minutos como mucho. |
+| "Este link ya se usó o venció" | Cada link sirve una vez y dura una hora: pedir otro desde `/admin`. |
 | `/admin` da 404 al recargar | Que `web/vercel.json` esté en el repo y que el *Root Directory* de Vercel sea `web`. |
 | No llegan los mails | Spam, y en Vercel → `Logs` buscar `[avisos]` (ver Paso 7). |

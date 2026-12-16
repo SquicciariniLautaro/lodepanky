@@ -1,14 +1,17 @@
 // Login.jsx
-// Ingreso al panel. No hay registro: los usuarios se crean a mano en Supabase
-// (ver DESPLIEGUE.md).
+// Ingreso al panel. No hay registro: solo entran los mails cargados en la
+// tabla "administradores" (ver DESPLIEGUE.md). La primera vez, o si se olvidan
+// la contraseña, piden un link por mail para elegirla.
 
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { MODO_PRUEBA } from './api.js'
-import { iniciarSesion } from './apiAdmin.js'
+import { iniciarSesion, pedirLinkClave } from './apiAdmin.js'
 import Logo from './componentes/Logo.jsx'
 
 export default function Login({ alEntrar }) {
+  // 'entrar' | 'pedir' (el link para elegir contraseña) | 'pedido' (ya se mando)
+  const [paso, setPaso] = useState('entrar')
   const [correo, setCorreo] = useState('')
   const [clave, setClave] = useState('')
   const [error, setError] = useState('')
@@ -25,7 +28,12 @@ export default function Login({ alEntrar }) {
     setEnviando(true)
     setError('')
     try {
-      alEntrar(await iniciarSesion(correo, clave))
+      if (paso === 'pedir') {
+        await pedirLinkClave(correo)
+        setPaso('pedido')
+      } else {
+        alEntrar(await iniciarSesion(correo, clave))
+      }
     } catch (fallo) {
       setError(fallo.message)
     } finally {
@@ -63,17 +71,33 @@ export default function Login({ alEntrar }) {
             />
           </label>
 
-          <label className="etiqueta mt-3">
-            Contraseña
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={clave}
-              onChange={(evento) => setClave(evento.target.value)}
-              className="campo mt-1.5"
-            />
-          </label>
+          {paso === 'entrar' && (
+            <label className="etiqueta mt-3">
+              Contraseña
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={clave}
+                onChange={(evento) => setClave(evento.target.value)}
+                className="campo mt-1.5"
+              />
+            </label>
+          )}
+
+          {paso === 'pedir' && (
+            <p className="mt-3 text-sm text-carbon-300">
+              Te mandamos un link a ese mail para que elijas tu contraseña.
+            </p>
+          )}
+
+          {paso === 'pedido' && (
+            <p role="status" className="mt-4 rounded-xl border border-carbon-700 bg-carbon-850 px-3 py-2.5 text-sm text-crema">
+              {MODO_PRUEBA
+                ? 'En la página real te llegaría un mail con el link para elegir tu contraseña.'
+                : 'Si ese mail tiene acceso al panel, en un minuto te llega el link para elegir tu contraseña. Revisá también la carpeta de spam.'}
+            </p>
+          )}
 
           {error && (
             <p role="alert" className="mt-4 rounded-xl border border-rojo/40 bg-rojo/10 px-3 py-2 text-sm text-crema">
@@ -81,11 +105,26 @@ export default function Login({ alEntrar }) {
             </p>
           )}
 
-          <button type="submit" disabled={enviando} className="boton boton-crema mt-6 w-full py-3">
-            {enviando ? 'Entrando...' : 'Entrar'}
-          </button>
+          {paso !== 'pedido' && (
+            <button type="submit" disabled={enviando} className="boton boton-crema mt-6 w-full py-3">
+              {paso === 'pedir' ? (enviando ? 'Mandando...' : 'Mandarme el link') : enviando ? 'Entrando...' : 'Entrar'}
+            </button>
+          )}
 
           <p className="mt-4 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setPaso(paso === 'entrar' ? 'pedir' : 'entrar')
+                setError('')
+              }}
+              className="enlace-raya text-sm text-carbon-300 hover:text-crema"
+            >
+              {paso === 'entrar' ? '¿Primera vez u olvidaste tu contraseña?' : 'Volver a entrar con mi contraseña'}
+            </button>
+          </p>
+
+          <p className="mt-2 text-center">
             <Link to="/" className="enlace-raya text-xs text-carbon-400 hover:text-crema">
               Volver a la página de turnos
             </Link>
