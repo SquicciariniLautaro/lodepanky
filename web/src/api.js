@@ -80,15 +80,35 @@ export const leerDatosPublicos = () => llamarPublico('datos_publicos')
 export const leerHorariosLibres = (servicio, fecha) =>
   llamarPublico('horarios_libres', { p_servicio: servicio, p_fecha: fecha })
 
-export const reservarTurno = ({ servicio, fecha, hora, nombre, telefono }) =>
-  llamarPublico('reservar_turno', {
+// Despues de reservar, cambiar o cancelar un turno, la base deja anotado el
+// mail para mandar. Esto le avisa al servidor (web/api/avisos.js) que hay
+// mails pendientes, para que salgan en el momento. No espera la respuesta: si
+// falla, el mail sale en el proximo aviso o con el cron del dia.
+export function avisarMails() {
+  if (import.meta.env.VITE_MODO_PRUEBA === '1') return
+  try {
+    fetch('/api/avisos', { method: 'POST', keepalive: true }).catch(() => {})
+  } catch {
+    // Sin red: no importa, queda pendiente.
+  }
+}
+
+export async function reservarTurno({ servicio, fecha, hora, nombre, telefono, correo }) {
+  const turno = await llamarPublico('reservar_turno', {
     p_servicio: servicio,
     p_fecha: fecha,
     p_hora: hora,
     p_nombre: nombre,
     p_telefono: telefono,
+    p_correo: correo,
   })
+  avisarMails()
+  return turno
+}
 
 export const leerMisTurnos = (codigos) => llamarPublico('mis_turnos', { p_codigos: codigos })
 
-export const cancelarMiTurno = (codigo) => llamarPublico('cancelar_mi_turno', { p_codigo: codigo })
+export async function cancelarMiTurno(codigo) {
+  await llamarPublico('cancelar_mi_turno', { p_codigo: codigo })
+  avisarMails()
+}

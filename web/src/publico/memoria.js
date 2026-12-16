@@ -1,6 +1,6 @@
 // publico/memoria.js
 // Lo que la pagina de turnos recuerda en el celular del cliente: los codigos
-// de sus turnos (para verlos y cancelarlos) y su nombre y WhatsApp (para no
+// de sus turnos (para verlos y cancelarlos) y su nombre, WhatsApp y mail (para no
 // escribirlos de nuevo la proxima vez). Nada de esto sale del navegador salvo
 // al reservar.
 
@@ -44,9 +44,13 @@ export function olvidarTurnos(codigos) {
 
 export function datosGuardados() {
   const datos = leer(DATOS, {})
-  return { nombre: String(datos.nombre || ''), telefono: String(datos.telefono || '') }
+  return {
+    nombre: String(datos.nombre || ''),
+    telefono: String(datos.telefono || ''),
+    correo: String(datos.correo || ''),
+  }
 }
 
-export function recordarDatos(nombre, telefono) {
-  guardar(DATOS, { nombre, telefono })
+export function recordarDatos(nombre, telefono, correo) {
+  guardar(DATOS, { nombre, telefono, correo })
 }

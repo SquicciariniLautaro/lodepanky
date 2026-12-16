@@ -1,13 +1,14 @@
 // panel/FormTurno.jsx
 // Anotar un turno nuevo (por ejemplo, alguien que escribio por WhatsApp) o
 // editar uno que ya existe: cliente, servicio, dia, hora, lo que dura y el precio.
+// Si tiene mail, al cliente le llegan los avisos (lo decide la base).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { guardarTurno, leerHorasLibres } from '../apiAdmin.js'
 import Modal from '../componentes/Modal.jsx'
 import { agruparHoras } from '../servicios/agenda.js'
 import { horaFin } from '../servicios/fechas.js'
-import { leerPesos, miles } from '../servicios/formato.js'
+import { correoValido, leerPesos, miles } from '../servicios/formato.js'
 import { MEDIOS_PAGO } from '../servicios/finanzas.js'
 import { numeroLegible, numeroWhatsApp } from '../servicios/whatsapp.js'
 
@@ -21,6 +22,7 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
       ? {
           cliente: turno.cliente,
           telefono: turno.telefono ? numeroLegible(turno.telefono) : '',
+          correo: turno.correo || '',
           servicio_id: turno.servicio_id ?? '',
           servicio: turno.servicio,
           fecha: turno.fecha,
@@ -34,6 +36,7 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
       : {
           cliente: '',
           telefono: '',
+          correo: '',
           servicio_id: primero?.id ?? '',
           servicio: primero?.nombre ?? '',
           fecha: inicial.fecha || '',
@@ -46,6 +49,9 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
         },
   )
   const cambiar = (campo, valor) => setDatos((actual) => ({ ...actual, [campo]: valor }))
+  // Si el turno tiene mail, al guardarlo se le avisa al cliente (confirmacion,
+  // cambio de dia u hora, o cancelacion). Panky lo puede apagar.
+  const [avisar, setAvisar] = useState(true)
 
   const [error, setError] = useState('')
   const [superpuesto, setSuperpuesto] = useState(false)
@@ -88,6 +94,7 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
     if (enCurso.current) return
     const precio = leerPesos(datos.precio)
     if (precio === null) return setError('Revisá el precio.')
+    if (datos.correo.trim() && !correoValido(datos.correo)) return setError('Revisá el mail del cliente.')
 
     enCurso.current = true
     setEnviando(true)
@@ -98,6 +105,8 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
         cliente: datos.cliente,
         // Se guarda listo para WhatsApp (549...) si se entiende; si no, como lo escribio.
         telefono: numeroWhatsApp(datos.telefono) || datos.telefono,
+        correo: datos.correo.trim(),
+        avisar,
         servicio_id: datos.servicio_id === '' ? null : datos.servicio_id,
         servicio: datos.servicio,
         fecha: datos.fecha,
@@ -145,6 +154,20 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
               value={datos.telefono}
               onChange={(evento) => cambiar('telefono', evento.target.value)}
               placeholder="388 512 3456"
+            />
+          </label>
+          <label className="etiqueta sm:col-span-2">
+            Mail <span className="text-carbon-500">(opcional: le llegan los avisos del turno)</span>
+            <input
+              className="campo mt-1.5"
+              type="email"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={120}
+              value={datos.correo}
+              onChange={(evento) => cambiar('correo', evento.target.value)}
+              placeholder="cliente@gmail.com"
             />
           </label>
         </div>
@@ -298,6 +321,25 @@ export default function FormTurno({ turno, inicial = {}, servicios, alGuardar, a
             placeholder="Ej: viene con el hijo, degradé bajo"
           />
         </label>
+
+        {datos.correo.trim() && (
+          <label className="flex items-start gap-2.5 text-sm text-carbon-300">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-rojo"
+              checked={avisar}
+              onChange={(evento) => setAvisar(evento.target.checked)}
+            />
+            <span>
+              Avisarle por mail
+              <span className="block text-xs text-carbon-500">
+                {editando
+                  ? 'Si cambiás el día, la hora o el servicio, o lo cancelás, le llega un mail.'
+                  : 'Le llega la confirmación del turno y, el día anterior, un recordatorio.'}
+              </span>
+            </span>
+          </label>
+        )}
 
         {error && (
           <div role="alert" className="rounded-xl border border-rojo/40 bg-rojo/10 px-3.5 py-2.5 text-sm text-crema">

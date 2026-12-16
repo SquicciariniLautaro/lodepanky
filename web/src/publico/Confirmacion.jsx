@@ -1,15 +1,17 @@
 // publico/Confirmacion.jsx
-// Lo que ve el cliente apenas reserva: el resumen del turno y atajos para
-// avisar por WhatsApp y agendarlo en su calendario.
+// Lo que ve el cliente apenas reserva: el resumen del turno, el aviso de que
+// le llega por mail y un atajo para agendarlo en su calendario.
 
-import IconoWhatsApp from '../componentes/IconoWhatsApp.jsx'
-import { enlaceTurno } from '../enlaces.js'
+import { MODO_PRUEBA } from '../api.js'
 import { enlaceCalendario, enlaceMapa } from '../servicios/agenda.js'
-import { duracionTexto, fechaLarga, horaFin } from '../servicios/fechas.js'
+import { diasEntre, duracionTexto, fechaLarga, horaFin } from '../servicios/fechas.js'
 import { pesos } from '../servicios/formato.js'
-import { capitalizar, enlaceWhatsApp, mensajeReserva, primerNombre } from '../servicios/whatsapp.js'
+import { capitalizar, primerNombre } from '../servicios/whatsapp.js'
 
-export default function Confirmacion({ turno, negocio, alOtroTurno }) {
+export default function Confirmacion({ turno, negocio, hoy, alOtroTurno }) {
+  // El recordatorio sale a la mañana del dia anterior: para hoy o manana ya no llega.
+  const conRecordatorio = diasEntre(hoy, turno.fecha) >= 2
+
   return (
     <div className="animate-aparecer">
       <div className="flex flex-col items-center text-center">
@@ -46,20 +48,25 @@ export default function Confirmacion({ turno, negocio, alOtroTurno }) {
         </dl>
       </div>
 
+      {turno.correo && (
+        <div className="mt-5 flex items-start gap-3 rounded-2xl bg-carbon-850 px-4 py-3.5 text-sm">
+          <svg viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0 text-crema" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2.5" />
+            <path d="M3.5 7l8.5 6 8.5-6" strokeLinejoin="round" />
+          </svg>
+          <p className="min-w-0 leading-relaxed text-carbon-300">
+            {MODO_PRUEBA ? (
+              <>En la página real te llegaría un mail a </>
+            ) : (
+              <>Te mandamos los datos a </>
+            )}
+            <span className="font-semibold break-words text-crema">{turno.correo}</span>, con el botón para verlo o
+            cancelarlo.{conRecordatorio && ' El día anterior te llega un recordatorio.'} Si no lo ves, revisá en spam.
+          </p>
+        </div>
+      )}
+
       <div className="mt-5 grid gap-2.5">
-        <a
-          href={enlaceWhatsApp(negocio.whatsapp, mensajeReserva(turno, enlaceTurno(turno.codigo)))}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="boton boton-verde w-full py-3"
-        >
-          <IconoWhatsApp />
-          Recibir mi turno por WhatsApp
-        </a>
-        <p className="mb-1 text-center text-xs leading-relaxed text-carbon-300">
-          Se abre el chat con la barbería y el mensaje ya escrito: tocá enviar y te quedan ahí los datos y el link para verlo o
-          cancelarlo.
-        </p>
         <div className="grid grid-cols-2 gap-2.5">
           <a
             href={enlaceCalendario(turno, negocio)}

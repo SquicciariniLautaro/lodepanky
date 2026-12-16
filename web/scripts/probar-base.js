@@ -55,7 +55,7 @@ async function probar(nombre, prueba) {
   }
 }
 
-const TABLAS = ['configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores']
+const TABLAS = ['configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores', 'avisos']
 
 const FUNCIONES_PANEL = [
   ['agenda_datos', { p_desde: '2026-01-01', p_hasta: '2026-01-07' }],
@@ -93,6 +93,8 @@ const reservar = (datos) =>
     p_hora: datos.hora,
     p_nombre: datos.nombre ?? 'Cliente de Prueba',
     p_telefono: datos.telefono ?? '5493880000001',
+    // Por defecto un mail distinto por telefono, para no chocar con el limite de 2 turnos.
+    p_correo: datos.correo ?? `c${String(datos.telefono ?? '5493880000001').replace(/\D/g, '')}@example.com`,
   })
 
 // ===========================================================================
@@ -183,7 +185,9 @@ await probar('no acepta horarios fuera de la grilla ni de atencion', async () =>
   await rechaza(reservar({ hora: 'diez' }), /Elegí un horario/)
   await rechaza(reservar({ hora: '10:00', fecha: domingo }), /se acaba de ocupar/)
 })
-await probar('valida nombre, telefono, fecha y servicio', async () => {
+await probar('valida nombre, telefono, mail, fecha y servicio', async () => {
+  await rechaza(reservar({ hora: '17:00', correo: '' }), /Revisá tu mail/)
+  await rechaza(reservar({ hora: '17:00', correo: 'lucas@' }), /Revisá tu mail/)
   await rechaza(reservar({ hora: '17:00', nombre: ' ' }), /Escribí tu nombre/)
   await rechaza(reservar({ hora: '17:00', nombre: 'x'.repeat(81) }), /Escribí tu nombre/)
   await rechaza(reservar({ hora: '17:00', telefono: '1234' }), /número de WhatsApp/)
@@ -405,6 +409,115 @@ await probar('anotar, editar y borrar un gasto', async () => {
   await admin('eliminar_movimiento', { p_id: id })
   await rechaza(admin('guardar_movimiento', { p_id: null, p_datos: { fecha: martes, tipo: 'gasto', categoria: 'X', monto: 0 } }), /monto/)
   await rechaza(admin('guardar_movimiento', { p_id: null, p_datos: { fecha: martes, tipo: 'otro', categoria: 'X', monto: 5 } }), /gasto o un ingreso/)
+})
+
+// ===========================================================================
+console.log('\navisos por mail')
+const servidor = (nombre, argumentos = {}) =>
+  como(
+    'service_role',
+    null,
+    `select public.${nombre}(${Object.keys(argumentos).map((clave, i) => `${clave} => $${i + 1}`).join(', ')}) as r`,
+    Object.values(argumentos),
+  ).then((filas) => filas[0].r)
+const avisosDe = async (codigo) =>
+  await sql(`select tipo, para, estado from public.avisos where datos ->> 'codigo' = $1 order by id`, [codigo])
+const [{ jueves }] = await sql(`select ($1::date + 2)::text as jueves`, [martes])
+await probar('reservar anota la confirmacion al cliente y el aviso a Panky (si tiene mail)', async () => {
+  await sql(`update public.configuracion set correo_avisos = ''`)
+  const sinLocal = await reservar({ fecha: jueves, hora: '10:00', telefono: '5493881110001', correo: ' Lucas@Mail.com ' })
+  assert.equal(sinLocal.correo, 'lucas@mail.com')
+  assert.deepEqual(await avisosDe(sinLocal.codigo), [{ tipo: 'reserva', para: 'lucas@mail.com', estado: 'pendiente' }])
+  await admin('guardar_configuracion', { p_datos: { correo_avisos: 'Panky@Gmail.com' } })
+  const conLocal = await reservar({ fecha: jueves, hora: '10:40', telefono: '5493881110002' })
+  assert.deepEqual((await avisosDe(conLocal.codigo)).map((aviso) => [aviso.tipo, aviso.para]), [
+    ['reserva', 'c5493881110002@example.com'],
+    ['local_nuevo', 'panky@gmail.com'],
+  ])
+  await rechaza(admin('guardar_configuracion', { p_datos: { correo_avisos: 'no es un mail' } }), /mail para los avisos/)
+  assert.equal((await admin('ajustes_datos')).configuracion.correo_avisos, 'panky@gmail.com')
+})
+await probar('el mismo mail no puede tener mas de 2 turnos por venir', async () => {
+  await reservar({ fecha: jueves, hora: '17:00', telefono: '5493881110011', correo: 'repetido@mail.com' })
+  await reservar({ fecha: jueves, hora: '17:40', telefono: '5493881110012', correo: 'repetido@mail.com' })
+  await rechaza(
+    reservar({ fecha: jueves, hora: '18:20', telefono: '5493881110013', correo: 'REPETIDO@mail.com' }),
+    /Ya tenés 2 turnos/,
+  )
+})
+await probar('cancelar desde la pagina avisa al cliente y a Panky', async () => {
+  const turno = await reservar({ fecha: jueves, hora: '11:20', telefono: '5493881110003' })
+  await rpc('cancelar_mi_turno', { p_codigo: turno.codigo })
+  assert.deepEqual(
+    (await avisosDe(turno.codigo)).map((aviso) => aviso.tipo),
+    ['reserva', 'local_nuevo', 'cancelado_cliente', 'local_cancelado'],
+  )
+})
+await probar('Panky: anotar con mail confirma; cambiar hora avisa el cambio; cancelar avisa', async () => {
+  const datos = { fecha: jueves, hora: '12:00', servicio_id: CORTE, cliente: 'Mario', correo: 'mario@mail.com' }
+  const turno = await admin('guardar_turno', { p_id: null, p_datos: datos })
+  assert.equal(turno.correo, 'mario@mail.com')
+  await admin('guardar_turno', { p_id: turno.id, p_datos: { ...datos, nota: 'solo una nota' } })
+  await admin('guardar_turno', { p_id: turno.id, p_datos: { ...datos, hora: '12:40' } })
+  await admin('cambiar_estado_turno', { p_id: turno.id, p_estado: 'cancelado' })
+  await admin('cambiar_estado_turno', { p_id: turno.id, p_estado: 'reservado' })
+  const avisos = await sql(`select tipo, datos -> 'antes' as antes from public.avisos where turno_id = $1 order by id`, [turno.id])
+  assert.deepEqual(avisos.map((aviso) => aviso.tipo), ['reserva', 'cambio', 'cancelado_local', 'reserva'])
+  assert.deepEqual(avisos[1].antes, { fecha: jueves, hora: '12:00', servicio: 'Corte' })
+})
+await probar('Panky puede guardar sin avisar, y sin mail no se anota nada', async () => {
+  const sinMail = await admin('guardar_turno', {
+    p_id: null,
+    p_datos: { fecha: jueves, hora: '13:30', servicio_id: CORTE, cliente: 'Sin mail' },
+  })
+  const callado = await admin('guardar_turno', {
+    p_id: null,
+    p_datos: { fecha: jueves, hora: '18:20', servicio_id: CORTE, cliente: 'Callado', correo: 'callado@mail.com', avisar: false },
+  })
+  const [{ cuantos }] = await sql(`select count(*)::int as cuantos from public.avisos where turno_id in ($1, $2)`, [sinMail.id, callado.id])
+  assert.equal(cuantos, 0)
+  await rechaza(
+    admin('guardar_turno', { p_id: null, p_datos: { fecha: jueves, hora: '19:00', servicio_id: CORTE, cliente: 'X', correo: 'mal' } }),
+    /mail del cliente/,
+  )
+})
+await probar('el servidor toma los pendientes una sola vez y los marca', async () => {
+  const tomados = await servidor('tomar_avisos', { p_limite: 50 })
+  assert.ok(tomados.length >= 5, String(tomados.length))
+  assert.ok(tomados.every((aviso) => aviso.para && aviso.datos.codigo && aviso.datos.negocio.nombre === 'Lo de Panky'))
+  // Del turno que se cancelo ya no sale la confirmacion: solo la constancia de la cancelacion.
+  const tipos = tomados.map((aviso) => aviso.tipo)
+  assert.ok(tipos.includes('cancelado_cliente') && tipos.includes('local_cancelado'))
+  assert.deepEqual(await servidor('tomar_avisos', { p_limite: 50 }), [])
+  await servidor('marcar_aviso', { p_id: tomados[0].id })
+  await servidor('marcar_aviso', { p_id: tomados[1].id, p_error: 'SMTP caido' })
+  const [marcado] = await sql(`select estado from public.avisos where id = $1`, [tomados[0].id])
+  assert.equal(marcado.estado, 'enviado')
+  // El que fallo vuelve a estar disponible enseguida para reintentar.
+  const otraVez = await servidor('tomar_avisos', { p_limite: 50 })
+  assert.deepEqual(otraVez.map((aviso) => aviso.id), [tomados[1].id])
+  for (const aviso of [...tomados.slice(2), ...otraVez]) await servidor('marcar_aviso', { p_id: aviso.id })
+})
+await probar('recordatorios: los turnos de manana con mail, uno solo por turno', async () => {
+  const [{ manana }] = await sql(`select (public.ahora_local()::date + 1)::text as manana`)
+  const datos = { fecha: manana, duracion: 40, servicio: 'Corte', precio: 1, avisar: false, forzar: true }
+  const viejo = await admin('guardar_turno', { p_id: null, p_datos: { ...datos, hora: '23:00', cliente: 'Viejo', correo: 'viejo@mail.com' } })
+  await admin('guardar_turno', { p_id: null, p_datos: { ...datos, hora: '23:10', cliente: 'Recien', correo: 'recien@mail.com' } })
+  await sql(`update public.turnos set creado = now() - interval '2 days' where id = $1`, [viejo.id])
+  // Los turnos de prueba de manana no tienen mail: solo cuenta el viejo.
+  assert.equal(await servidor('encolar_recordatorios'), 1)
+  assert.equal(await servidor('encolar_recordatorios'), 0)
+  const tomados = await servidor('tomar_avisos', { p_limite: 50 })
+  assert.deepEqual(tomados.map((aviso) => [aviso.tipo, aviso.para]), [['recordatorio', 'viejo@mail.com']])
+})
+await probar('nadie mas que el servidor ve la tabla de avisos', async () => {
+  await rechaza(como('anon', null, 'select * from public.avisos'), /permission denied/)
+  await rechaza(como('authenticated', ADMIN, 'select * from public.avisos'), /permission denied/)
+  // Las funciones del servidor de mails: ni el visitante ni un administrador.
+  for (const [nombre, argumentos] of [['tomar_avisos', { p_limite: 5 }], ['marcar_aviso', { p_id: 1 }], ['encolar_recordatorios', {}]]) {
+    await rechaza(rpc(nombre, argumentos), /permission denied/)
+    await rechaza(admin(nombre, argumentos), /permission denied/)
+  }
 })
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\ntodo bien')

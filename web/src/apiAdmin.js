@@ -7,7 +7,7 @@
 // usuario puede ver o cambiar lo decide la base, no este archivo.
 
 import { createClient } from '@supabase/supabase-js'
-import { ErrorApi, MODO_PRUEBA, SIN_CONEXION, SUPABASE } from './api.js'
+import { ErrorApi, MODO_PRUEBA, SIN_CONEXION, SUPABASE, avisarMails } from './api.js'
 
 // null si faltan las variables de entorno: las funciones avisan en vez de
 // romper la pagina al cargar.
@@ -123,9 +123,17 @@ export const leerAgenda = (desde, hasta) => llamar('agenda_datos', { p_desde: de
 export const leerHorasLibres = (fecha, duracion, ignorar = null) =>
   llamar('horas_libres_panel', { p_fecha: fecha, p_duracion: duracion, p_ignorar: ignorar })
 
-export const guardarTurno = (id, datos) => llamar('guardar_turno', { p_id: id, p_datos: datos })
+// Las acciones sobre turnos pueden dejar mails para el cliente: se avisa al servidor.
+async function yAvisar(promesa) {
+  const resultado = await promesa
+  avisarMails()
+  return resultado
+}
 
-export const cambiarEstadoTurno = (id, estado) => llamar('cambiar_estado_turno', { p_id: id, p_estado: estado })
+export const guardarTurno = (id, datos) => yAvisar(llamar('guardar_turno', { p_id: id, p_datos: datos }))
+
+export const cambiarEstadoTurno = (id, estado) =>
+  yAvisar(llamar('cambiar_estado_turno', { p_id: id, p_estado: estado }))
 
 export const eliminarTurno = (id) => llamar('eliminar_turno', { p_id: id })
 

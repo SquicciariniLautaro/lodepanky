@@ -6,9 +6,11 @@ Cómo queda repartido:
 | --- | --- |
 | Base de datos, usuarios y permisos | Supabase |
 | Frontend (página de turnos y panel) | Vercel |
+| Mails a los clientes (`web/api/avisos.js`, con nodemailer) | Vercel, con una cuenta de Gmail |
 
-El navegador habla directo con Supabase. No hay servidor propio en el medio: lo que cada
-uno puede ver o cambiar lo deciden los permisos escritos en `supabase/migrations/`.
+El navegador habla directo con Supabase: lo que cada uno puede ver o cambiar lo deciden
+los permisos escritos en `supabase/migrations/`. El único servidor es el de los mails: la
+base anota cada aviso y `/api/avisos` lo manda.
 
 Los nombres de botones pueden variar según la versión del panel de Supabase.
 
@@ -32,7 +34,7 @@ Las migraciones están en `supabase/migrations/` y se aplican **en orden**, de a
 
 | Orden | Archivo | Qué trae |
 | --- | --- | --- |
-| 1 | `20261209000000_inicial.sql` | Todo: configuración, servicios (Corte $15.000 · 40 min y Corte y barba $17.000 · 45 min), horarios (los mismos que tenía en Gamulan), días cerrados, turnos, gastos, administradores, el cálculo de horarios libres, las funciones de la página y del panel, y los permisos. |
+| 1 | `20261209000000_inicial.sql` | Todo: configuración, servicios (Corte $15.000 · 40 min y Corte y barba $17.000 · 45 min), horarios (los mismos que tenía en Gamulan), días cerrados, turnos, gastos, administradores, avisos por mail, el cálculo de horarios libres, las funciones de la página, del panel y del servidor de mails, y los permisos. |
 
 Para cada una:
 
@@ -40,9 +42,9 @@ Para cada una:
 2. Abrí el archivo, copiá **todo** el contenido y pegalo.
 3. `Run`. Tiene que decir *Success. No rows returned*.
 
-Comprobación: en `Table Editor` aparecen siete tablas (`configuracion`, `servicios`,
-`horarios`, `bloqueos`, `turnos`, `movimientos`, `administradores`) y todas dicen
-*RLS enabled*.
+Comprobación: en `Table Editor` aparecen ocho tablas (`configuracion`, `servicios`,
+`horarios`, `bloqueos`, `turnos`, `movimientos`, `administradores`, `avisos`) y todas
+dicen *RLS enabled*.
 
 Cada migración se puede correr dos veces sin romper nada, pero siempre respetando el orden.
 **Nunca** pegues `supabase/datos_prueba.sql` en el proyecto real: llena la agenda de
@@ -90,6 +92,8 @@ dos pasos con su correo.
 
    Si se agregan después del primer deploy: `Deployments` → en el último, `...` →
    `Redeploy` (Vite lee estas variables al compilar, no al abrir la página).
+
+   Las variables de los mails van en el Paso 7.
 3. Para trabajar en tu PC: copiá `web/.env.ejemplo` como `web/.env.local` y completá los
    mismos dos valores.
 
@@ -100,33 +104,67 @@ Desde el panel (`/admin` → `Ajustes`):
 - Revisar precios y lo que dura cada servicio (arman la agenda).
 - Revisar los horarios de atención de cada día.
 - Cargar los días que no va a atender (feriados, vacaciones).
-- En *Datos y reglas*: el WhatsApp y la dirección del local, cada cuántos minutos se
-  ofrece un turno (viene en 40, como tenía en Gamulan) y con cuánta anticipación mínima
-  se puede reservar.
+- En *Datos y reglas*: el WhatsApp y la dirección del local, el mail donde Panky quiere
+  recibir el aviso de cada turno nuevo o cancelado, cada cuántos minutos se ofrece un turno
+  (viene en 40, como tenía en Gamulan) y con cuánta anticipación mínima se puede reservar.
 
-## Paso 7 - Respuesta automática de WhatsApp (gratis)
+## Paso 7 - Mails a los clientes
 
-Al reservar, el cliente toca *Recibir mi turno por WhatsApp* y le manda a Panky un mensaje
-ya escrito con su turno y su link. Para que le llegue una respuesta sola, en el celular de
-Panky, con la app gratuita **WhatsApp Business**:
+Qué mails salen (todos con el botón para ver o cancelar el turno):
 
-1. `Herramientas para la empresa` → `Mensaje de ausencia` → activar *Enviar mensaje de ausencia*.
-2. Mensaje, por ejemplo: *¡Gracias por escribirnos! Si sacaste tu turno por la página, ya
-   está confirmado 💈 Te esperamos en Alberdi 411, Perico. Cualquier cosa te respondemos
-   por acá.*
-3. *Horario*: `Enviar siempre`.
+| Cuándo | A quién |
+| --- | --- |
+| Alguien saca un turno en la página | Al cliente (confirmación) y a Panky (aviso), si cargó su mail en `Ajustes`. |
+| Panky anota un turno con el mail del cliente | Al cliente (confirmación). |
+| Panky cambia el día, la hora o el servicio | Al cliente. |
+| Panky cancela el turno | Al cliente. |
+| El cliente cancela desde la página | Al cliente (constancia) y a Panky. |
+| El día anterior, a las 10 de la mañana | Al cliente (recordatorio). |
 
-El celular tiene que estar prendido y con internet. Es el mismo texto para todos los que
-escriban, por eso no conviene que diga día ni hora. Probalo desde otro celular antes de
-darlo por hecho, incluso escribiendo dos veces seguidas. Los nombres del menú pueden variar
-según la versión.
+Al editar o anotar un turno, Panky puede destildar *Avisarle por mail*. Borrar un turno
+no avisa nada.
+
+Los manda `web/api/avisos.js` con nodemailer desde una cuenta de Gmail (hasta unos 500
+mails por día, de sobra). Conviene una cuenta solo para esto, por ejemplo
+`lodepanky.turnos@gmail.com`, o la de Panky.
+
+1. **Contraseña de aplicación** (la hace el dueño de la cuenta de Google, no se comparte
+   por chat):
+   - En esa cuenta de Google, activar la *Verificación en 2 pasos*.
+   - myaccount.google.com/apppasswords → nombre `Lo de Panky` → `Crear`. Da 16 letras.
+2. **Clave secreta de Supabase**: `Project Settings` → `API Keys` → *Secret keys* →
+   `Create new secret key` (o copiar la que hay). Empieza con `sb_secret_`. Esta sí
+   saltea los permisos: va **solo** en Vercel, nunca en el código ni en la página.
+3. En Vercel → el proyecto → `Settings` → `Environment Variables` (*Production*):
+
+   | Variable | Valor |
+   | --- | --- |
+   | `SUPABASE_CLAVE_SECRETA` | La clave secreta del punto 2. Marcala como *Sensitive*. |
+   | `SMTP_USUARIO` | La cuenta de Gmail que manda los mails. |
+   | `SMTP_CLAVE` | Las 16 letras de la contraseña de aplicación, sin espacios. *Sensitive*. |
+   | `SITIO_URL` | Opcional: la dirección de la página (por ej. `https://lodepanky.vercel.app`). Si falta, usa la de producción de Vercel. |
+   | `CRON_SECRET` | Opcional: cualquier texto largo al azar. Con esto solo Vercel puede pedir los recordatorios. |
+
+4. `Deployments` → `...` → `Redeploy`.
+
+Para probar: sacá un turno con tu mail. Tiene que llegar en menos de un minuto (mirá en
+spam la primera vez y marcalo como "No es spam"). Si no llega: en Vercel → `Logs`, buscá
+`[avisos]`. "Faltan variables de entorno" dice cuál falta; "Invalid login" es la
+contraseña de aplicación.
+
+Si un mail no sale, queda pendiente y se reintenta con la próxima acción en la página o
+con el recordatorio del día siguiente, hasta 5 veces. Los que ya no tienen sentido (de
+hace más de 2 días o de turnos que ya pasaron) se descartan. Se pueden ver en el
+`Table Editor` → `avisos` (columna `estado` y `error`).
 
 ## Paso 8 - Comprobaciones
 
 - [ ] La página muestra los dos servicios con sus precios y deja reservar un turno.
 - [ ] Ese turno aparece en `/admin` → `Agenda`, con el cliente y su WhatsApp.
 - [ ] En la página, "Tu turno confirmado" → `Cancelar` lo libera (en el panel queda tachado).
-- [ ] El link del mensaje de WhatsApp, abierto desde **otro** celular, muestra ese turno y ninguno más.
+- [ ] Al reservar llega el mail de confirmación, y su botón, abierto desde **otro** celular, muestra ese turno y ninguno más.
+- [ ] Si Panky cargó su mail en `Ajustes`, le llega el aviso del turno nuevo.
+- [ ] Al cancelar desde la página llega la constancia; al cambiar la hora desde el panel llega el aviso del cambio.
 - [ ] Recargar estando en `/admin` no da 404 y la sesión sigue abierta.
 - [ ] Lo mismo desde un iPhone y un Android.
 - [ ] Las pruebas de seguridad, desde tu PC, en la carpeta `web`:
@@ -167,3 +205,4 @@ Este modo no existe en el sitio publicado.
 | No aparecen horarios para ningún día | Los horarios de atención en `Ajustes`, y que la fecha esté dentro de "días para adelante". |
 | "Correo o contraseña incorrectos" con la contraseña bien | Que el correo esté en `administradores` (en minúsculas) y que el usuario esté confirmado. |
 | `/admin` da 404 al recargar | Que `web/vercel.json` esté en el repo y que el *Root Directory* de Vercel sea `web`. |
+| No llegan los mails | Spam, y en Vercel → `Logs` buscar `[avisos]` (ver Paso 7). |

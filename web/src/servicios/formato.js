@@ -31,3 +31,9 @@ export function variacion(actual, anterior) {
   if (!anterior) return null
   return Math.round(((actual - anterior) / anterior) * 100)
 }
+
+// Un mail con forma de mail (la base vuelve a revisarlo): "algo@algo.algo".
+export function correoValido(texto) {
+  const limpio = String(texto || '').trim()
+  return limpio.length <= 120 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(limpio)
+}

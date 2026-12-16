@@ -15,6 +15,9 @@
 --     horarios_libres, reservar_turno, mis_turnos y cancelar_mi_turno. Ninguna
 --     devuelve nombres ni telefonos de otros clientes.
 --   * Todo lo del panel son funciones que empiezan preguntando es_admin().
+--   * Los mails los manda el servidor de la pagina (web/api/avisos.js) con la
+--     clave secreta de Supabase (rol "service_role"): es el unico que puede
+--     llamar a tomar_avisos, marcar_aviso y encolar_recordatorios.
 --
 -- Convenciones:
 --   * Plata: numeric(12,2). Nunca real ni double (redondean mal).
@@ -40,6 +43,9 @@ create table if not exists public.configuracion (
   -- Un aviso que se muestra arriba en la pagina de turnos ("El jueves cerramos
   -- temprano"). Vacio = no se muestra nada.
   aviso                 text not null default '',
+  -- Mail donde Panky recibe el aviso de cada turno nuevo o cancelado por el
+  -- cliente. Vacio = no le llega nada.
+  correo_avisos         text not null default '',
   constraint configuracion_una_fila check (id = 1),
   constraint configuracion_intervalo check (intervalo_minutos between 5 and 240),
   constraint configuracion_anticipacion check (anticipacion_minutos between 0 and 2880),
@@ -49,6 +55,9 @@ create table if not exists public.configuracion (
     and whatsapp ~ '^[0-9]{8,15}$'
     and char_length(direccion) <= 120
     and char_length(aviso) <= 300
+  ),
+  constraint configuracion_correo check (
+    correo_avisos = '' or (char_length(correo_avisos) <= 120 and correo_avisos ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')
   )
 );
 
@@ -146,6 +155,9 @@ create table if not exists public.turnos (
   precio_ars        numeric(12,2) not null,
   cliente           text not null,
   telefono          text not null default '',
+  -- Mail del cliente, para mandarle la confirmacion, los cambios y el
+  -- recordatorio. Vacio = no se le manda nada.
+  correo            text not null default '',
   nota              text not null default '',
   -- web = lo saco el cliente desde la pagina; panel = lo anoto Panky.
   origen            text not null default 'web',
@@ -162,6 +174,9 @@ create table if not exists public.turnos (
     and char_length(btrim(cliente)) between 1 and 80
     and telefono ~ '^[0-9]{0,15}$'
     and char_length(nota) <= 300
+  ),
+  constraint turnos_correo check (
+    correo = '' or (char_length(correo) <= 120 and correo ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')
   ),
   constraint turnos_origen check (origen in ('web', 'panel')),
   constraint turnos_estado check (estado in ('reservado', 'ausente', 'cancelado')),
@@ -194,6 +209,46 @@ create table if not exists public.movimientos (
 create index if not exists movimientos_fecha on public.movimientos (fecha);
 
 -- ---------------------------------------------------------------------------
+-- avisos: los mails por mandar. Las funciones de la base anotan aca cada aviso
+-- (turno reservado, cambiado, cancelado, recordatorio) en la misma operacion
+-- que cambia el turno, asi no se pierde ninguno. Despues el servidor de la
+-- pagina (web/api/avisos.js) los toma y los manda con nodemailer.
+-- "datos" es una foto del turno al momento del aviso.
+--
+-- Tipos (los "local_" van al mail de Panky, el resto al del cliente):
+--   reserva            turno confirmado (lo saco el cliente o lo anoto Panky)
+--   cambio             Panky le cambio el dia, la hora o el servicio
+--   cancelado_local    Panky le cancelo el turno
+--   cancelado_cliente  el cliente cancelo (le llega la constancia)
+--   recordatorio       el dia anterior
+--   local_nuevo        aviso a Panky: alguien saco un turno en la pagina
+--   local_cancelado    aviso a Panky: un cliente cancelo
+-- ---------------------------------------------------------------------------
+create table if not exists public.avisos (
+  id        bigint generated always as identity primary key,
+  tipo      text not null,
+  turno_id  bigint references public.turnos (id) on delete set null,
+  para      text not null,
+  datos     jsonb not null,
+  -- pendiente -> enviado; fallido = no salio despues de 5 intentos;
+  -- vencido = ya no tenia sentido mandarlo (el turno paso o se cancelo).
+  estado    text not null default 'pendiente',
+  intentos  integer not null default 0,
+  -- Cuando lo tomo el servidor para mandarlo (para que dos no manden el mismo).
+  tomado    timestamptz,
+  enviado   timestamptz,
+  error     text,
+  creado    timestamptz not null default now(),
+  constraint avisos_tipo check (tipo in (
+    'reserva', 'cambio', 'cancelado_local', 'cancelado_cliente', 'recordatorio', 'local_nuevo', 'local_cancelado'
+  )),
+  constraint avisos_estado check (estado in ('pendiente', 'enviado', 'fallido', 'vencido'))
+);
+create index if not exists avisos_pendientes on public.avisos (id) where estado = 'pendiente';
+-- Un solo recordatorio por turno.
+create unique index if not exists avisos_un_recordatorio on public.avisos (turno_id) where tipo = 'recordatorio';
+
+-- ---------------------------------------------------------------------------
 -- administradores: correos que pueden usar el panel. Se cargan a mano desde
 -- el SQL Editor de Supabase (ver DESPLIEGUE.md).
 -- ---------------------------------------------------------------------------
@@ -209,7 +264,7 @@ create table if not exists public.administradores (
 -- ===========================================================================
 revoke all on table
   public.configuracion, public.servicios, public.horarios, public.bloqueos,
-  public.turnos, public.movimientos, public.administradores
+  public.turnos, public.movimientos, public.administradores, public.avisos
   from public, anon, authenticated;
 
 alter table public.configuracion   enable row level security;
@@ -219,6 +274,7 @@ alter table public.bloqueos        enable row level security;
 alter table public.turnos          enable row level security;
 alter table public.movimientos     enable row level security;
 alter table public.administradores enable row level security;
+alter table public.avisos          enable row level security;
 
 -- ===========================================================================
 -- Funciones de apoyo
@@ -399,6 +455,7 @@ as $$
     'precio', p_turno.precio_ars,
     'cliente', p_turno.cliente,
     'telefono', p_turno.telefono,
+    'correo', p_turno.correo,
     'nota', p_turno.nota,
     'origen', p_turno.origen,
     'estado', p_turno.estado,
@@ -408,6 +465,64 @@ as $$
     -- Para que Panky le pueda mandar al cliente el link de su turno.
     'codigo', p_turno.codigo
   )
+$$;
+
+-- Un mail escrito por alguien, limpio: sin espacios y en minusculas.
+-- Devuelve '' si esta vacio y null si no parece un mail.
+create or replace function public.limpiar_correo(p_texto text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when btrim(coalesce(p_texto, '')) = '' then ''
+    when lower(btrim(p_texto)) ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(btrim(p_texto)) <= 120
+      then lower(btrim(p_texto))
+  end
+$$;
+
+-- Anota un mail para mandar sobre un turno (ver la tabla "avisos"). No anota
+-- nada si no hay a quien mandarlo o si el turno ya paso.
+-- p_antes: para los cambios, como estaba el turno antes ({fecha, hora, servicio}).
+create or replace function public.encolar_aviso(p_tipo text, p_turno public.turnos, p_antes jsonb default null)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_conf public.configuracion;
+  v_para text;
+begin
+  select * into v_conf from public.configuracion where id = 1;
+  v_para := case when p_tipo like 'local\_%' then v_conf.correo_avisos else p_turno.correo end;
+  if coalesce(v_para, '') = '' or p_turno.fecha + p_turno.hora <= public.ahora_local() then
+    return;
+  end if;
+
+  insert into public.avisos (tipo, turno_id, para, datos)
+  values (p_tipo, p_turno.id, v_para, jsonb_build_object(
+    'codigo', p_turno.codigo,
+    'fecha', p_turno.fecha::text,
+    'hora', public.hhmm(p_turno.hora),
+    'duracion', p_turno.duracion_minutos,
+    'servicio', p_turno.servicio,
+    'precio', p_turno.precio_ars,
+    'cliente', p_turno.cliente,
+    'telefono', p_turno.telefono,
+    'correo', p_turno.correo,
+    'antes', p_antes,
+    'negocio', jsonb_build_object(
+      'nombre', v_conf.negocio_nombre,
+      'direccion', v_conf.direccion,
+      'whatsapp', v_conf.whatsapp
+    )
+  ))
+  -- El unico choque posible es un segundo recordatorio del mismo turno.
+  on conflict do nothing;
+end
 $$;
 
 -- ===========================================================================
@@ -495,7 +610,8 @@ create or replace function public.reservar_turno(
   p_fecha date,
   p_hora text,
   p_nombre text,
-  p_telefono text
+  p_telefono text,
+  p_correo text
 )
 returns jsonb
 language plpgsql
@@ -510,6 +626,7 @@ declare
   v_hora time;
   v_nombre text := btrim(regexp_replace(coalesce(p_nombre, ''), '\s+', ' ', 'g'));
   v_telefono text := public.solo_digitos(p_telefono);
+  v_correo text := public.limpiar_correo(p_correo);
   v_turno public.turnos;
 begin
   select * into v_servicio from public.servicios where id = p_servicio and activo;
@@ -522,6 +639,9 @@ begin
   end if;
   if char_length(v_telefono) < 8 or char_length(v_telefono) > 15 then
     raise exception 'Revisá tu número de WhatsApp: tiene que tener el código de área.';
+  end if;
+  if coalesce(v_correo, '') = '' then
+    raise exception 'Revisá tu mail: ahí te llega la confirmación del turno.';
   end if;
 
   if p_hora !~ '^[0-2][0-9]:[0-5][0-9]$' then
@@ -536,10 +656,10 @@ begin
 
   perform public.bloquear_dia(p_fecha);
 
-  -- Un mismo numero no puede acaparar la agenda.
+  -- Un mismo numero (o mail) no puede acaparar la agenda.
   if (select count(*)
         from public.turnos turno
-       where turno.telefono = v_telefono
+       where (turno.telefono = v_telefono or turno.correo = v_correo)
          and turno.estado = 'reservado'
          and turno.fecha + turno.hora > public.ahora_local()) >= 2 then
     raise exception 'Ya tenés 2 turnos reservados. Si necesitás otro, escribinos por WhatsApp.';
@@ -551,10 +671,14 @@ begin
     raise exception 'Ese horario se acaba de ocupar. Elegí otro.';
   end if;
 
-  insert into public.turnos (fecha, hora, duracion_minutos, servicio_id, servicio, precio_ars, cliente, telefono, origen)
+  insert into public.turnos (fecha, hora, duracion_minutos, servicio_id, servicio, precio_ars, cliente, telefono,
+                             correo, origen)
   values (p_fecha, v_hora, v_servicio.duracion_minutos, v_servicio.id, v_servicio.nombre, v_servicio.precio_ars,
-          v_nombre, v_telefono, 'web')
+          v_nombre, v_telefono, v_correo, 'web')
   returning * into v_turno;
+
+  perform public.encolar_aviso('reserva', v_turno);
+  perform public.encolar_aviso('local_nuevo', v_turno);
 
   return jsonb_build_object(
     'codigo', v_turno.codigo,
@@ -564,6 +688,7 @@ begin
     'precio', v_turno.precio_ars,
     'duracion', v_turno.duracion_minutos,
     'cliente', v_turno.cliente,
+    'correo', v_turno.correo,
     'estado', v_turno.estado
   );
 end
@@ -616,7 +741,11 @@ begin
   if v_turno.fecha + v_turno.hora <= public.ahora_local() then
     raise exception 'Ese turno ya pasó.';
   end if;
-  update public.turnos set estado = 'cancelado', cancelado_por = 'cliente' where id = v_turno.id;
+  update public.turnos set estado = 'cancelado', cancelado_por = 'cliente' where id = v_turno.id
+  returning * into v_turno;
+
+  perform public.encolar_aviso('cancelado_cliente', v_turno);
+  perform public.encolar_aviso('local_cancelado', v_turno);
 end
 $$;
 
@@ -679,7 +808,8 @@ begin
                'intervalo_minutos', conf.intervalo_minutos,
                'anticipacion_minutos', conf.anticipacion_minutos,
                'dias_adelante', conf.dias_adelante,
-               'aviso', conf.aviso
+               'aviso', conf.aviso,
+               'correo_avisos', conf.correo_avisos
              )
         from public.configuracion conf
        where conf.id = 1
@@ -738,9 +868,36 @@ begin
 end
 $$;
 
+-- Decide que mail le toca al cliente cuando Panky cambia un turno.
+create or replace function public.avisar_cambio_de_turno(p_antes public.turnos, p_despues public.turnos)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_antes.estado = 'reservado' and p_despues.estado = 'cancelado' then
+    perform public.encolar_aviso('cancelado_local', p_despues);
+  elsif p_despues.estado <> 'reservado' then
+    return;
+  elsif p_antes.estado = 'cancelado' or p_antes.correo is distinct from p_despues.correo then
+    -- Volvio a estar en pie, o recien ahora tiene mail: se le manda la confirmacion.
+    perform public.encolar_aviso('reserva', p_despues);
+  elsif (p_antes.fecha, p_antes.hora, p_antes.servicio) is distinct from (p_despues.fecha, p_despues.hora, p_despues.servicio) then
+    perform public.encolar_aviso('cambio', p_despues, jsonb_build_object(
+      'fecha', p_antes.fecha::text,
+      'hora', public.hhmm(p_antes.hora),
+      'servicio', p_antes.servicio
+    ));
+  end if;
+end
+$$;
+
 -- Crea (p_id null) o edita un turno desde el panel.
--- p_datos: fecha, hora, servicio_id, duracion, precio, cliente, telefono, nota,
--- medio_pago, estado y "forzar" (true = guardarlo aunque pise otro turno).
+-- p_datos: fecha, hora, servicio_id, duracion, precio, cliente, telefono,
+-- correo, nota, medio_pago, estado, "forzar" (true = guardarlo aunque pise
+-- otro turno) y "avisar" (false = no mandarle mail al cliente; por defecto si).
 create or replace function public.guardar_turno(p_id bigint, p_datos jsonb)
 returns jsonb
 language plpgsql
@@ -758,6 +915,9 @@ declare
   v_estado text := coalesce(nullif(p_datos ->> 'estado', ''), 'reservado');
   v_choque record;
   v_turno public.turnos;
+  v_antes public.turnos;
+  v_correo text := public.limpiar_correo(p_datos ->> 'correo');
+  v_avisar boolean := coalesce((p_datos ->> 'avisar')::boolean, true);
 begin
   perform public.exigir_admin();
 
@@ -793,6 +953,9 @@ begin
   if char_length(btrim(coalesce(p_datos ->> 'cliente', ''))) = 0 then
     raise exception 'Escribí el nombre del cliente.';
   end if;
+  if v_correo is null then
+    raise exception 'Revisá el mail del cliente.';
+  end if;
 
   perform public.bloquear_dia(v_fecha);
 
@@ -813,14 +976,23 @@ begin
 
   if p_id is null then
     insert into public.turnos (fecha, hora, duracion_minutos, servicio_id, servicio, precio_ars, cliente,
-                               telefono, nota, origen, estado, cancelado_por, medio_pago)
+                               telefono, correo, nota, origen, estado, cancelado_por, medio_pago)
     values (v_fecha, v_hora, v_duracion, v_servicio.id, btrim(v_nombre_servicio), v_precio,
-            btrim(p_datos ->> 'cliente'), public.solo_digitos(p_datos ->> 'telefono'),
+            btrim(p_datos ->> 'cliente'), public.solo_digitos(p_datos ->> 'telefono'), v_correo,
             coalesce(btrim(p_datos ->> 'nota'), ''), 'panel', v_estado,
             case when v_estado = 'cancelado' then 'local' end,
             coalesce(nullif(p_datos ->> 'medio_pago', ''), 'efectivo'))
     returning * into v_turno;
+
+    if v_avisar and v_turno.estado = 'reservado' then
+      perform public.encolar_aviso('reserva', v_turno);
+    end if;
   else
+    select * into v_antes from public.turnos where id = p_id for update;
+    if v_antes.id is null then
+      raise exception 'Ese turno ya no existe.';
+    end if;
+
     update public.turnos
        set fecha = v_fecha,
            hora = v_hora,
@@ -830,14 +1002,21 @@ begin
            precio_ars = v_precio,
            cliente = btrim(p_datos ->> 'cliente'),
            telefono = public.solo_digitos(p_datos ->> 'telefono'),
+           correo = v_correo,
            nota = coalesce(btrim(p_datos ->> 'nota'), ''),
            estado = v_estado,
            cancelado_por = case when v_estado = 'cancelado' then coalesce(cancelado_por, 'local') end,
            medio_pago = coalesce(nullif(p_datos ->> 'medio_pago', ''), medio_pago)
      where id = p_id
     returning * into v_turno;
-    if v_turno.id is null then
-      raise exception 'Ese turno ya no existe.';
+
+    -- Si cambio el dia o la hora, el recordatorio se vuelve a mandar para la nueva fecha.
+    if (v_turno.fecha, v_turno.hora) is distinct from (v_antes.fecha, v_antes.hora) then
+      delete from public.avisos where turno_id = v_turno.id and tipo = 'recordatorio';
+    end if;
+
+    if v_avisar then
+      perform public.avisar_cambio_de_turno(v_antes, v_turno);
     end if;
   end if;
 
@@ -855,6 +1034,7 @@ set search_path = ''
 as $$
 declare
   v_turno public.turnos;
+  v_nuevo public.turnos;
 begin
   perform public.exigir_admin();
   if p_estado not in ('reservado', 'ausente', 'cancelado') then
@@ -881,7 +1061,10 @@ begin
   update public.turnos
      set estado = p_estado,
          cancelado_por = case when p_estado = 'cancelado' then 'local' end
-   where id = p_id;
+   where id = p_id
+  returning * into v_nuevo;
+
+  perform public.avisar_cambio_de_turno(v_turno, v_nuevo);
 end
 $$;
 
@@ -1048,6 +1231,9 @@ set search_path = ''
 as $$
 begin
   perform public.exigir_admin();
+  if p_datos ? 'correo_avisos' and public.limpiar_correo(p_datos ->> 'correo_avisos') is null then
+    raise exception 'Revisá el mail para los avisos.';
+  end if;
   update public.configuracion
      set negocio_nombre = coalesce(nullif(btrim(p_datos ->> 'negocio_nombre'), ''), negocio_nombre),
          whatsapp = coalesce(nullif(public.solo_digitos(p_datos ->> 'whatsapp'), ''), whatsapp),
@@ -1055,7 +1241,8 @@ begin
          intervalo_minutos = coalesce(nullif(p_datos ->> 'intervalo_minutos', '')::integer, intervalo_minutos),
          anticipacion_minutos = coalesce(nullif(p_datos ->> 'anticipacion_minutos', '')::integer, anticipacion_minutos),
          dias_adelante = coalesce(nullif(p_datos ->> 'dias_adelante', '')::integer, dias_adelante),
-         aviso = coalesce(btrim(p_datos ->> 'aviso'), aviso)
+         aviso = coalesce(btrim(p_datos ->> 'aviso'), aviso),
+         correo_avisos = coalesce(public.limpiar_correo(p_datos ->> 'correo_avisos'), correo_avisos)
    where id = 1;
 end
 $$;
@@ -1164,6 +1351,118 @@ end
 $$;
 
 -- ===========================================================================
+-- Funciones del servidor de mails (solo con la clave secreta: rol service_role)
+-- ===========================================================================
+
+-- Anota el recordatorio de los turnos de manana. La llama una vez por dia el
+-- servidor (web/api/avisos.js, con el cron de vercel.json). Se puede llamar
+-- varias veces: cada turno recibe un solo recordatorio.
+-- No se le recuerda a quien reservo hace menos de 12 horas (recien recibio la
+-- confirmacion).
+create or replace function public.encolar_recordatorios()
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_turno public.turnos;
+  v_cuantos integer := 0;
+begin
+  for v_turno in
+    select *
+      from public.turnos turno
+     where turno.fecha = public.ahora_local()::date + 1
+       and turno.estado = 'reservado'
+       and turno.correo <> ''
+       and turno.creado < now() - interval '12 hours'
+       and not exists (
+         select 1 from public.avisos aviso where aviso.turno_id = turno.id and aviso.tipo = 'recordatorio'
+       )
+  loop
+    perform public.encolar_aviso('recordatorio', v_turno);
+    v_cuantos := v_cuantos + 1;
+  end loop;
+  return v_cuantos;
+end
+$$;
+
+-- Toma hasta p_limite mails pendientes para mandarlos. Cada uno queda "tomado"
+-- 5 minutos: si en ese tiempo no se marca, otro intento lo puede volver a tomar.
+-- Antes descarta los que ya no tienen sentido: los de hace mas de 2 dias, los
+-- de turnos que ya pasaron y las confirmaciones de turnos que se cancelaron.
+create or replace function public.tomar_avisos(p_limite integer default 20)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_tomados jsonb;
+begin
+  update public.avisos aviso
+     set estado = 'vencido'
+   where aviso.estado = 'pendiente'
+     and (
+       aviso.creado < now() - interval '2 days'
+       or (aviso.datos ->> 'fecha')::date + (aviso.datos ->> 'hora')::time <= public.ahora_local()
+       or (aviso.tipo in ('reserva', 'cambio', 'recordatorio', 'local_nuevo')
+           and not exists (
+             select 1 from public.turnos turno where turno.id = aviso.turno_id and turno.estado = 'reservado'
+           ))
+     );
+
+  with elegidos as (
+    select aviso.id
+      from public.avisos aviso
+     where aviso.estado = 'pendiente'
+       and (aviso.tomado is null or aviso.tomado < now() - interval '5 minutes')
+     order by aviso.id
+     limit least(greatest(coalesce(p_limite, 20), 1), 50)
+       for update skip locked
+  ),
+  tomados as (
+    update public.avisos aviso
+       set tomado = now(), intentos = aviso.intentos + 1
+      from elegidos
+     where aviso.id = elegidos.id
+    returning aviso.id, aviso.tipo, aviso.para, aviso.datos
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', tomados.id, 'tipo', tomados.tipo, 'para', tomados.para, 'datos', tomados.datos
+         ) order by tomados.id), '[]'::jsonb)
+    into v_tomados
+    from tomados;
+
+  return v_tomados;
+end
+$$;
+
+-- Marca como mandado un mail tomado, o anota el error (p_error) para
+-- reintentarlo mas tarde. Despues de 5 intentos queda como fallido.
+create or replace function public.marcar_aviso(p_id bigint, p_error text default null)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_error is null then
+    update public.avisos set estado = 'enviado', enviado = now(), error = null where id = p_id;
+  else
+    update public.avisos
+       set error = left(p_error, 500),
+           tomado = null,
+           estado = case when intentos >= 5 then 'fallido' else estado end
+     where id = p_id;
+  end if;
+end
+$$;
+
+-- ===========================================================================
 -- Quien puede llamar a cada funcion.
 -- Supabase le da permiso a anon y authenticated sobre toda funcion nueva de
 -- "public": primero se le saca a todos y despues se da lo justo.
@@ -1178,9 +1477,15 @@ revoke all on function
   public.horas_libres_internas(date, integer, bigint),
   public.bloquear_dia(date),
   public.turno_json(public.turnos),
+  public.limpiar_correo(text),
+  public.encolar_aviso(text, public.turnos, jsonb),
+  public.avisar_cambio_de_turno(public.turnos, public.turnos),
+  public.encolar_recordatorios(),
+  public.tomar_avisos(integer),
+  public.marcar_aviso(bigint, text),
   public.datos_publicos(),
   public.horarios_libres(bigint, date),
-  public.reservar_turno(bigint, date, text, text, text),
+  public.reservar_turno(bigint, date, text, text, text, text),
   public.mis_turnos(uuid[]),
   public.cancelar_mi_turno(uuid),
   public.agenda_datos(date, date),
@@ -1204,7 +1509,7 @@ revoke all on function
 grant execute on function
   public.datos_publicos(),
   public.horarios_libres(bigint, date),
-  public.reservar_turno(bigint, date, text, text, text),
+  public.reservar_turno(bigint, date, text, text, text, text),
   public.mis_turnos(uuid[]),
   public.cancelar_mi_turno(uuid)
   to anon, authenticated;
@@ -1228,3 +1533,10 @@ grant execute on function
   public.guardar_movimiento(bigint, jsonb),
   public.eliminar_movimiento(bigint)
   to authenticated;
+
+-- El servidor de mails.
+grant execute on function
+  public.encolar_recordatorios(),
+  public.tomar_avisos(integer),
+  public.marcar_aviso(bigint, text)
+  to service_role;

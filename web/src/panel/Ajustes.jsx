@@ -8,7 +8,7 @@ import {
 } from '../apiAdmin.js'
 import Modal, { Confirmar } from '../componentes/Modal.jsx'
 import { duracionTexto, fechaLarga, NOMBRES_DIAS } from '../servicios/fechas.js'
-import { leerPesos, miles, pesos } from '../servicios/formato.js'
+import { correoValido, leerPesos, miles, pesos } from '../servicios/formato.js'
 import { capitalizar, numeroLegible, numeroWhatsApp } from '../servicios/whatsapp.js'
 import { useAccion } from './useAccion.js'
 
@@ -462,6 +462,7 @@ function Datos({ configuracion, alCambiar }) {
   const [datos, setDatos] = useState(() => ({
     ...configuracion,
     whatsapp: numeroLegible(configuracion.whatsapp),
+    correo_avisos: configuracion.correo_avisos || '',
     intervalo_minutos: String(configuracion.intervalo_minutos),
     anticipacion_minutos: String(configuracion.anticipacion_minutos),
     dias_adelante: String(configuracion.dias_adelante),
@@ -475,7 +476,9 @@ function Datos({ configuracion, alCambiar }) {
       async () => {
         const whatsapp = numeroWhatsApp(datos.whatsapp)
         if (!whatsapp) throw new Error('Revisá el WhatsApp: con código de área, ej. 388 519 7493.')
-        await guardarConfiguracion({ ...datos, whatsapp })
+        const correo_avisos = datos.correo_avisos.trim()
+        if (correo_avisos && !correoValido(correo_avisos)) throw new Error('Revisá el mail para los avisos.')
+        await guardarConfiguracion({ ...datos, whatsapp, correo_avisos })
       },
       { exito: 'Datos guardados', alTerminar: alCambiar },
     )
@@ -495,6 +498,23 @@ function Datos({ configuracion, alCambiar }) {
             <input className="campo mt-1.5" maxLength={120} value={datos.direccion} onChange={(evento) => cambiar('direccion', evento.target.value)} />
           </label>
         </div>
+        <label className="etiqueta">
+          Tu mail para los avisos <span className="text-carbon-500">(vacío = no te llegan)</span>
+          <input
+            className="campo mt-1.5"
+            type="email"
+            inputMode="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={120}
+            value={datos.correo_avisos}
+            onChange={(evento) => cambiar('correo_avisos', evento.target.value)}
+            placeholder="Ej: lodepanky@gmail.com"
+          />
+          <span className="mt-1 block text-[11px] leading-relaxed text-carbon-500">
+            Te llega un mail cada vez que alguien saca o cancela un turno desde la página.
+          </span>
+        </label>
         <label className="etiqueta">
           Aviso en la página <span className="text-carbon-500">(vacío = sin aviso)</span>
           <textarea

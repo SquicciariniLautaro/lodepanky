@@ -22,6 +22,7 @@
   --color-azul: #2a5bd7;
   --color-azul-claro: #6b93f0;
   --color-marino: #15213d;
+  --color-lambda: #ffd60a; /* firma de Lambda Soluciones */
 
   --animate-aparecer: aparecer 0.35s ease-out both;
 
@@ -228,18 +229,6 @@ body {
   @media (hover: hover) {
     .enlace-raya:hover {
       background-size: 100% 1px;
-    }
-  }
-
-  .lambda {
-    transition:
-      text-shadow 0.3s ease,
-      transform 0.3s ease;
-  }
-  @media (hover: hover) {
-    .grupo-firma:hover .lambda {
-      text-shadow: 0 0 14px rgb(250 204 21 / 0.9);
-      transform: translateY(-1px) scale(1.08);
     }
   }
 

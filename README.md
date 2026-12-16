@@ -4,18 +4,20 @@ Turnos online y panel de gestión para Lo de Panky, Barbería Studio (Alberdi 41
 Jujuy). Reemplaza la agenda de Gamulan. Dos caras sobre la misma base:
 
 - **Página de turnos** (`/`): el cliente elige servicio, día y hora libre, deja su nombre
-  y WhatsApp y el turno queda confirmado. En "Mis turnos" ve y cancela los
+  WhatsApp y mail, y el turno queda confirmado: le llega por mail, con el recordatorio
+  el día anterior. En "Mis turnos" ve y cancela los
   suyos sin registrarse: los recuerda su celular, y cada turno tiene un link personal
   (`/#turno=CODIGO`) que sirve desde cualquier otro. Para cambiar el día o la hora le
   escribe a Panky.
 - **Panel de Panky** (`/admin`): agenda del día y de la semana (anotar, editar, cancelar,
-  borrar, marcar "no vino", recordatorio por WhatsApp), finanzas del mes (facturado,
+  borrar, marcar "no vino"; al cliente le llega un mail con cada cambio), finanzas del mes (facturado,
   gastos, ganancia, por servicio, por medio de pago, clientes frecuentes, planilla para
   Excel) y ajustes (servicios con precio y duración, horarios, días cerrados).
 
 ```
 Navegador ── HTTPS ──> Frontend (React, en Vercel)
 Navegador ── HTTPS ──> Supabase (Postgres + usuarios + permisos)
+Navegador ── "hay mails" ──> /api/avisos (Vercel) ── toma los avisos de Supabase ──> Gmail (nodemailer)
 ```
 
 | Carpeta | Qué es |
@@ -24,7 +26,8 @@ Navegador ── HTTPS ──> Supabase (Postgres + usuarios + permisos)
 | `web/src/publico/` | Las piezas de la página de turnos: pasos, confirmación, "tus turnos", horarios y contacto. |
 | `web/src/tijera/` | La tijera 3D de la portada, modelada por código con three.js. Se descarga después que la página; si el celular no puede con 3D, no se muestra. |
 | `web/src/panel/` | Las pantallas del panel: agenda, formulario y detalle de turno, finanzas (con los gráficos) y ajustes. |
-| `web/src/servicios/` | Cálculo puro: fechas, agenda (días reservables, huecos libres, estado de cada turno), finanzas, formato de plata y WhatsApp. |
+| `web/src/servicios/` | Cálculo puro: fechas, agenda (días reservables, huecos libres, estado de cada turno), finanzas, formato de plata, WhatsApp y el texto y diseño de los mails. |
+| `web/api/avisos.js` | El servidor de mails (nodemailer). La base anota cada aviso; esto los manda. Lo llama la página después de cada acción y un cron diario para los recordatorios. |
 | `supabase/migrations/` | El esquema de la base, sus permisos y el cálculo de horarios libres, en archivos numerados. |
 | `supabase/datos_prueba.sql` | Turnos y gastos inventados para el modo prueba. Nunca se corre en Supabase. |
 

@@ -59,13 +59,14 @@ console.log('1. La pagina publica funciona y no filtra datos privados')
     // Datos invalidos a proposito: la base los rechaza sin crear nada.
     const invalido = await rpc('reservar_turno', {
       p_servicio: servicio.id, p_fecha: datos.hoy, p_hora: '10:00', p_nombre: 'Prueba de seguridad', p_telefono: '1',
+      p_correo: 'prueba@example.com',
     })
     informar(invalido.status === 400, 'reservar_turno rechaza un telefono invalido', `estado ${invalido.status}`)
   }
 }
 
 console.log('\n2. Ninguna tabla se puede leer ni tocar desde afuera')
-for (const tabla of ['configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores']) {
+for (const tabla of ['configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores', 'avisos']) {
   const lectura = await pedir(`/rest/v1/${tabla}?select=*&limit=1`)
   const texto = await lectura.text()
   // Sin permiso, PostgREST contesta 401/403/404, o 200 con una lista vacia si RLS filtra todo.
@@ -97,6 +98,10 @@ for (const [nombre, cuerpo] of [
   ['guardar_configuracion', { p_datos: { aviso: 'X' } }],
   ['guardar_movimiento', { p_id: null, p_datos: { fecha: '2030-01-01', tipo: 'gasto', categoria: 'X', monto: 1 } }],
   ['horas_libres_internas', { p_fecha: '2030-01-01', p_duracion: 40 }],
+  // Las del servidor de mails: solo con la clave secreta.
+  ['tomar_avisos', { p_limite: 5 }],
+  ['marcar_aviso', { p_id: 1 }],
+  ['encolar_recordatorios', {}],
 ]) {
   const respuesta = await rpc(nombre, cuerpo)
   informar(respuesta.status >= 400, `"${nombre}" rechazada`, `estado ${respuesta.status}`)

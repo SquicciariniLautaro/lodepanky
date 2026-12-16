@@ -12,16 +12,18 @@
 // Nunca forma parte del sitio publicado.
 
 // Lo minimo de Supabase que las migraciones dan por hecho: los roles "anon"
-// (visitante) y "authenticated" (usuario con sesion), la tabla de usuarios y
-// auth.uid(), que dice quien esta llamando.
+// (visitante), "authenticated" (usuario con sesion) y "service_role" (el
+// servidor, con la clave secreta), la tabla de usuarios y auth.uid(), que dice
+// quien esta llamando.
 const SIMULAR_SUPABASE = `
   create role anon nologin;
   create role authenticated nologin;
+  create role service_role nologin;
   create schema auth;
   create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
   create function auth.uid() returns uuid language sql stable
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  grant usage on schema auth, public to anon, authenticated;
+  grant usage on schema auth, public to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated;
 `
 

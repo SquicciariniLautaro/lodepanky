@@ -58,6 +58,18 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
         <Fila nombre="Servicio" valor={turno.servicio} />
         <Fila nombre="Precio" valor={`${pesos(turno.precio)} · ${MEDIOS_PAGO[turno.medio_pago]}`} />
         <Fila nombre="WhatsApp" valor={turno.telefono ? numeroLegible(turno.telefono) : 'Sin número'} />
+        <Fila
+          nombre="Mail"
+          valor={
+            turno.correo ? (
+              <a href={`mailto:${turno.correo}`} className="enlace-raya break-all">
+                {turno.correo}
+              </a>
+            ) : (
+              'Sin mail'
+            )
+          }
+        />
         {turno.nota && <Fila nombre="Nota" valor={turno.nota} />}
       </dl>
 
@@ -144,7 +156,9 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
         >
           El horario de las {turno.hora} queda libre para otro cliente. El turno sigue en la agenda tachado, por si querés
           volver a confirmarlo.
-          {numero && ' Acordate de avisarle por WhatsApp.'}
+          {turno.correo
+            ? ' Al cliente le llega un mail avisándole.'
+            : numero && ' No tiene mail: acordate de avisarle por WhatsApp.'}
         </Confirmar>
       )}
 
@@ -161,8 +175,8 @@ export default function DetalleTurno({ turno, ahora, negocio, alEditar, alCambia
           }}
           alCerrar={() => setBorrando(false)}
         >
-          Se borra para siempre y deja de contar en las finanzas. Si el cliente solo no viene, mejor usá “Cancelar” o
-          “No vino”.
+          Se borra para siempre y deja de contar en las finanzas. Al cliente no le llega ningún aviso. Si el cliente no
+          viene, mejor usá “Cancelar” o “No vino”.
         </Confirmar>
       )}
     </Modal>

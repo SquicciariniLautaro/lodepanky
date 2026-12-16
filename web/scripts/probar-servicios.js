@@ -12,7 +12,8 @@ import {
   rangoDelMes, sumarDias, sumarMeses,
 } from '../src/servicios/fechas.js'
 import { aCsv, clientesFrecuentes, resumirPeriodo, serieDelMes, totalesPorMes } from '../src/servicios/finanzas.js'
-import { leerPesos, miles, pesos, variacion } from '../src/servicios/formato.js'
+import { armarCorreo, escapar } from '../src/servicios/correos.js'
+import { correoValido, leerPesos, miles, pesos, variacion } from '../src/servicios/formato.js'
 import {
   codigoDelEnlace, enlaceDeTurno, enlaceWhatsApp, mensajeConfirmacion, mensajeRecordatorio, mensajeReserva, numeroLegible, numeroWhatsApp, primerNombre,
 } from '../src/servicios/whatsapp.js'
@@ -271,6 +272,62 @@ probar('planilla para Excel', () => {
   assert.equal(filas.length, 5)
   assert.match(csv, /"Local; diciembre"/)
   assert.match(csv, /Gasto;Alquiler;"Local; diciembre";Transferencia;-20000/)
+})
+
+console.log('\nmails')
+const SITIO = 'https://lodepanky.vercel.app'
+const DATOS_MAIL = {
+  codigo: '0a1b2c3d-1111-2222-3333-444455556666',
+  fecha: '2026-12-22',
+  hora: '10:00',
+  duracion: 45,
+  servicio: 'Corte y barba',
+  precio: 17000,
+  cliente: 'lucas <b>Pérez</b>',
+  telefono: '5493884000001',
+  correo: 'lucas@mail.com',
+  antes: null,
+  negocio: { nombre: 'Lo de Panky', direccion: 'Alberdi 411, Perico, Jujuy', whatsapp: '5493885197493' },
+}
+probar('mail valido', () => {
+  assert.ok(correoValido(' lucas@gmail.com '))
+  assert.ok(!correoValido('lucas@gmail'))
+  assert.ok(!correoValido('lucas gmail.com'))
+  assert.ok(!correoValido(''))
+})
+probar('confirmacion: asunto, datos, link personal y nombre escapado', () => {
+  const mail = armarCorreo({ tipo: 'reserva', datos: DATOS_MAIL }, SITIO)
+  assert.equal(mail.asunto, 'Tu turno en Lo de Panky: martes 22 de diciembre, 10:00 hs')
+  assert.ok(mail.html.includes(`${SITIO}/#turno=${DATOS_MAIL.codigo}`))
+  assert.ok(mail.html.includes('10:00 a 10:45 hs'))
+  assert.ok(mail.html.includes('$17.000'))
+  assert.ok(!mail.html.includes('<b>'), 'el nombre del cliente no entra como HTML')
+  assert.match(mail.texto, /Ver o cancelar mi turno: https:\/\/lodepanky\.vercel\.app\/#turno=/)
+  assert.equal(mail.responderA, undefined)
+})
+probar('cambio: dice como era antes', () => {
+  const mail = armarCorreo(
+    { tipo: 'cambio', datos: { ...DATOS_MAIL, antes: { fecha: '2026-12-21', hora: '17:00', servicio: 'Corte' } } },
+    SITIO,
+  )
+  assert.match(mail.asunto, /ahora es el martes 22 de diciembre, 10:00 hs/)
+  assert.match(mail.texto, /Ya no es el lunes 21 de diciembre, 17:00 hs \(Corte\)/)
+})
+probar('cancelaciones y recordatorio', () => {
+  assert.match(armarCorreo({ tipo: 'cancelado_local', datos: DATOS_MAIL }, SITIO).asunto, /^Se canceló tu turno del martes 22/)
+  assert.match(armarCorreo({ tipo: 'cancelado_cliente', datos: DATOS_MAIL }, SITIO).asunto, /^Cancelaste tu turno/)
+  assert.equal(armarCorreo({ tipo: 'recordatorio', datos: DATOS_MAIL }, SITIO).asunto, 'Mañana tenés turno en Lo de Panky, 10:00 hs')
+})
+probar('aviso a Panky: datos del cliente, panel y responder al cliente', () => {
+  const mail = armarCorreo({ tipo: 'local_nuevo', datos: DATOS_MAIL }, SITIO)
+  assert.match(mail.asunto, /^Nuevo turno: lucas <b>Pérez<\/b>, martes 22/)
+  assert.ok(mail.html.includes(`${SITIO}/admin`))
+  assert.ok(mail.html.includes('388 400-0001'))
+  assert.equal(mail.responderA, 'lucas@mail.com')
+  assert.match(armarCorreo({ tipo: 'local_cancelado', datos: DATOS_MAIL }, SITIO).asunto, /^Canceló: /)
+})
+probar('escapar', () => {
+  assert.equal(escapar(`<a href="x">'&'</a>`), '&#60;a href=&#34;x&#34;&#62;&#39;&#38;&#39;&#60;/a&#62;')
 })
 
 console.log(`\n${pasaron} pasaron, ${fallaron} fallaron`)

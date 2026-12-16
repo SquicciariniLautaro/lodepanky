@@ -1,6 +1,7 @@
 // Reservar.jsx
-// La pagina publica: el cliente elige servicio, dia y hora, deja su nombre y
-// WhatsApp, y el turno queda confirmado en el momento.
+// La pagina publica: el cliente elige servicio, dia y hora, deja su nombre,
+// WhatsApp y mail, y el turno queda confirmado en el momento (la confirmacion
+// le llega por mail).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Toaster } from 'react-hot-toast'
@@ -17,7 +18,7 @@ import { datosGuardados, recordarDatos, recordarTurno } from './publico/memoria.
 import { useMisTurnos } from './publico/useMisTurnos.js'
 import { diasReservables, textoFranjas } from './servicios/agenda.js'
 import { diaSemana, fechaRelativa } from './servicios/fechas.js'
-import { pesos } from './servicios/formato.js'
+import { correoValido, pesos } from './servicios/formato.js'
 import { capitalizar, numeroWhatsApp } from './servicios/whatsapp.js'
 import Tijera from './tijera/Tijera.jsx'
 
@@ -160,6 +161,7 @@ function Pagina({ datos }) {
             <Confirmacion
               turno={confirmado}
               negocio={negocio}
+              hoy={hoy}
               alOtroTurno={() => {
                 setConfirmado(null)
                 mios.leer()
@@ -214,6 +216,7 @@ function Formulario({ datos, cancelados, alReservar }) {
   const [hora, setHora] = useState(null)
   const [nombre, setNombre] = useState(() => datosGuardados().nombre)
   const [telefono, setTelefono] = useState(() => datosGuardados().telefono)
+  const [correo, setCorreo] = useState(() => datosGuardados().correo)
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
   const enCurso = useRef(false)
@@ -278,14 +281,22 @@ function Formulario({ datos, cancelados, alReservar }) {
     const numero = numeroWhatsApp(telefono)
     if (nombre.trim().length < 2) return setError('Escribí tu nombre.')
     if (!numero) return setError('Revisá tu WhatsApp: escribilo con el código de área, por ejemplo 388 512 3456.')
+    if (!correoValido(correo)) return setError('Revisá tu mail: ahí te llega la confirmación del turno.')
 
     enCurso.current = true
     setEnviando(true)
     setError('')
     try {
-      const turno = await reservarTurno({ servicio: servicioId, fecha, hora, nombre: nombre.trim(), telefono: numero })
+      const turno = await reservarTurno({
+        servicio: servicioId,
+        fecha,
+        hora,
+        nombre: nombre.trim(),
+        telefono: numero,
+        correo: correo.trim(),
+      })
       recordarTurno(turno.codigo)
-      recordarDatos(nombre.trim(), telefono.trim())
+      recordarDatos(nombre.trim(), telefono.trim(), correo.trim())
       alReservar(turno)
     } catch (fallo) {
       setError(fallo.message)
@@ -359,6 +370,21 @@ function Formulario({ datos, cancelados, alReservar }) {
               placeholder="Ej: 388 512 3456"
             />
           </label>
+          <label className="etiqueta sm:col-span-2">
+            Mail <span className="text-carbon-500">(te llega la confirmación)</span>
+            <input
+              className="campo mt-1.5"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={120}
+              value={correo}
+              onChange={(evento) => setCorreo(evento.target.value)}
+              placeholder="Ej: lucas@gmail.com"
+            />
+          </label>
         </div>
 
         {listo && (
@@ -382,7 +408,9 @@ function Formulario({ datos, cancelados, alReservar }) {
         <button type="submit" disabled={!listo || enviando} className="boton boton-rojo mt-5 w-full py-3.5 text-base">
           {enviando ? 'Confirmando...' : 'Confirmar turno'}
         </button>
-        <p className="mt-3 text-center text-xs text-carbon-400">Se paga en el local. Tu WhatsApp es solo para avisarte del turno.</p>
+        <p className="mt-3 text-center text-xs text-carbon-400">
+          Se paga en el local. Tu WhatsApp y tu mail son solo para avisarte del turno.
+        </p>
       </Paso>
     </form>
   )
