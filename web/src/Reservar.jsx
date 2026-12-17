@@ -73,7 +73,7 @@ export default function Reservar() {
         <Pagina datos={datos} />
       )}
 
-      <Pie conCandado />
+      <Pie negocio={datos?.negocio} />
     </div>
   )
 }

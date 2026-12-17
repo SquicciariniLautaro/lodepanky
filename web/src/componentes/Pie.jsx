@@ -1,14 +1,118 @@
 // componentes/Pie.jsx
-// Pie de pagina: la firma de Lambda Soluciones Digitales (negro, λ amarilla con
-// brillo y grilla de puntos, la misma de Las Palmeras Club) y, en la pagina de
-// turnos, un candado discreto que lleva al panel.
+// Pie de pagina, en dos partes:
+//   * el de Lo de Panky: logo, direccion, WhatsApp, Instagram y el candado
+//     discreto que lleva al panel;
+//   * debajo, la firma de Lambda Soluciones Digitales (negro, λ amarilla con
+//     brillo y grilla de puntos, la misma de Las Palmeras Club).
 
 import { Link } from 'react-router'
-import { FIRMA } from '../negocio.js'
+import { FIRMA, NEGOCIO } from '../negocio.js'
+import { enlaceMapa } from '../servicios/agenda.js'
+import { enlaceWhatsApp, numeroLegible } from '../servicios/whatsapp.js'
+import Logo from './Logo.jsx'
 
-export default function Pie({ conCandado = false }) {
+// "negocio": { direccion, whatsapp } que vienen de la base (Ajustes del panel).
+// Mientras carga la pagina puede no estar: se muestra lo fijo.
+export default function Pie({ negocio = null }) {
   return (
-    <footer className="relative mt-auto">
+    <footer className="mt-auto">
+      <PieDelLocal negocio={negocio} />
+      <FirmaLambda />
+    </footer>
+  )
+}
+
+function PieDelLocal({ negocio }) {
+  const usuarioInstagram = NEGOCIO.instagram.replace(/\/+$/, '').split('/').pop()
+  return (
+    <section className="relative border-t border-carbon-800 bg-carbon-900">
+      <div className="poste h-1" aria-hidden="true" />
+      <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 px-4 py-10 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div className="flex items-center gap-4">
+          <Logo className="h-16 w-16 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-lg font-semibold text-crema">{NEGOCIO.nombre}</p>
+            <p className="text-xs tracking-[0.2em] text-carbon-400 uppercase">
+              {NEGOCIO.bajada} · {NEGOCIO.ciudad}
+            </p>
+          </div>
+        </div>
+
+        <ul className="grid grid-cols-1 gap-2.5 text-sm">
+          {negocio?.direccion && (
+            <li>
+              <a href={enlaceMapa(negocio.direccion)} target="_blank" rel="noopener noreferrer" className="dato-pie">
+                <Icono>
+                  <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" />
+                  <circle cx="12" cy="9.5" r="2.5" />
+                </Icono>
+                {negocio.direccion}
+              </a>
+            </li>
+          )}
+          {negocio?.whatsapp && (
+            <li>
+              <a href={enlaceWhatsApp(negocio.whatsapp)} target="_blank" rel="noopener noreferrer" className="dato-pie">
+                <Icono>
+                  <path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.2Z" />
+                  <path d="M9.5 9.5c.3 1.6 1.4 3 3 3.8l1-1 2 .8v1.4c-3.6.4-7-3-6.6-6.6h1.4l.8 2Z" />
+                </Icono>
+                WhatsApp {numeroLegible(negocio.whatsapp)}
+              </a>
+            </li>
+          )}
+          <li>
+            <a href={NEGOCIO.instagram} target="_blank" rel="noopener noreferrer" className="dato-pie">
+              <Icono>
+                <rect x="3" y="3" width="18" height="18" rx="5" />
+                <circle cx="12" cy="12" r="4" />
+                <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" />
+              </Icono>
+              @{usuarioInstagram}
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div className="mx-auto flex max-w-5xl items-center justify-between border-t border-carbon-800 px-4 py-3 text-xs text-carbon-500">
+        <span>
+          © {new Date().getFullYear()} {NEGOCIO.nombre}
+        </span>
+        <Link
+          to="/admin"
+          aria-label="Ingreso del administrador"
+          title="Ingreso del administrador"
+          className="rounded p-1 text-carbon-500 transition-colors duration-200 hover:text-crema focus-visible:text-crema"
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+        </Link>
+      </div>
+    </section>
+  )
+}
+
+function Icono({ children }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-4 w-4 shrink-0 text-rojo"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+function FirmaLambda() {
+  return (
       <a
         href={FIRMA.instagram}
         target="_blank"
@@ -51,21 +155,5 @@ export default function Pie({ conCandado = false }) {
           </span>
         </div>
       </a>
-
-      {conCandado && (
-        // Fuera de la firma (un link no puede ir dentro de otro), abajo a la derecha.
-        <Link
-          to="/admin"
-          aria-label="Ingreso del administrador"
-          title="Ingreso del administrador"
-          className="absolute right-3 bottom-2 rounded p-1 text-white/20 transition-colors duration-200 hover:text-white/60 focus-visible:text-white/60"
-        >
-          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
-            <rect x="5" y="11" width="14" height="9" rx="2" />
-            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-          </svg>
-        </Link>
-      )}
-    </footer>
   )
 }

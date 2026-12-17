@@ -1,14 +1,22 @@
 // ElegirClave.jsx
-// Se abre con el link del mail (/admin#clave=...): elegir la contraseña del
-// panel, la primera vez o despues de olvidarla. Al guardarla queda adentro.
+// Elegir la contraseña del panel. Se usa en dos casos (ver Admin.jsx):
+//   * con el link del mail (/admin#clave=...): la primera vez o si se la olvido;
+//   * al entrar con una contraseña temporal: tiene que elegir una nueva.
+// "guardar" recibe la contraseña nueva y devuelve la sesion. Al guardarla queda adentro.
 
 import { useRef, useState } from 'react'
 import { MODO_PRUEBA } from './api.js'
-import { elegirClave } from './apiAdmin.js'
 import Logo from './componentes/Logo.jsx'
 import { CLAVE_MINIMA, problemaDeClave } from './servicios/clave.js'
 
-export default function ElegirClave({ token, alEntrar, alCancelar }) {
+export default function ElegirClave({
+  titulo = 'Elegí tu contraseña',
+  subtitulo = 'Para entrar al panel de Panky',
+  guardar,
+  alEntrar,
+  alCancelar,
+  textoCancelar = 'Ir a entrar con mi contraseña',
+}) {
   const [nueva, setNueva] = useState('')
   const [repetida, setRepetida] = useState('')
   const [error, setError] = useState('')
@@ -16,7 +24,7 @@ export default function ElegirClave({ token, alEntrar, alCancelar }) {
   const ocupado = useRef(false)
   const [enviando, setEnviando] = useState(false)
 
-  async function guardar(evento) {
+  async function enviar(evento) {
     evento.preventDefault()
     if (ocupado.current) return
     const problema = problemaDeClave(nueva, repetida)
@@ -26,7 +34,7 @@ export default function ElegirClave({ token, alEntrar, alCancelar }) {
     setEnviando(true)
     setError('')
     try {
-      alEntrar(await elegirClave(token, nueva))
+      alEntrar(await guardar(nueva))
     } catch (fallo) {
       setError(fallo.message)
     } finally {
@@ -39,11 +47,11 @@ export default function ElegirClave({ token, alEntrar, alCancelar }) {
     <div className="flex min-h-screen flex-col">
       <div className="poste h-1.5" aria-hidden="true" />
       <div className="flex flex-1 items-center justify-center px-4 py-10">
-        <form onSubmit={guardar} className="animate-aparecer tarjeta w-full max-w-sm p-7">
+        <form onSubmit={enviar} className="animate-aparecer tarjeta w-full max-w-sm p-7">
           <div className="flex flex-col items-center text-center">
             <Logo className="h-20 w-20" />
-            <h1 className="mt-4 text-2xl font-semibold">Elegí tu contraseña</h1>
-            <p className="text-xs text-carbon-400">Para entrar al panel de Panky</p>
+            <h1 className="mt-4 text-2xl font-semibold">{titulo}</h1>
+            <p className="text-xs text-carbon-400">{subtitulo}</p>
           </div>
 
           {MODO_PRUEBA && (
@@ -91,7 +99,7 @@ export default function ElegirClave({ token, alEntrar, alCancelar }) {
 
           <p className="mt-4 text-center">
             <button type="button" onClick={alCancelar} className="enlace-raya text-xs text-carbon-400 hover:text-crema">
-              Ir a entrar con mi contraseña
+              {textoCancelar}
             </button>
           </p>
         </form>

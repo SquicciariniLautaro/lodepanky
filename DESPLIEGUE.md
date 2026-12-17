@@ -36,6 +36,7 @@ Las migraciones están en `supabase/migrations/` y se aplican **en orden**, de a
 | --- | --- | --- |
 | 1 | `20261209000000_inicial.sql` | Todo: configuración, servicios (Corte $15.000 · 40 min y Corte y barba $17.000 · 45 min), horarios (los mismos que tenía en Gamulan), días cerrados, turnos, gastos, administradores, avisos por mail, el cálculo de horarios libres, las funciones de la página, del panel y del servidor de mails, y los permisos. |
 | 2 | `20261216000000_link_de_clave.sql` | La función con la que el servidor revisa si un mail es administrador antes de mandarle el link para elegir la contraseña. |
+| 3 | `20261217000000_clave_temporal.sql` | Contraseñas temporales: quien entra con una tiene que elegir otra antes de usar el panel. |
 
 Para cada una:
 
@@ -73,6 +74,16 @@ turnos inventados.
    - Necesita los mails configurados (Paso 7). Si todavía no lo están, se puede crear a
      mano: `Authentication` → `Users` → `Add user` → `Create new user`, con *Auto Confirm
      User* marcado.
+
+**Con contraseña temporal** (en vez del link): la elegís vos y la cargás en el `SQL Editor`:
+
+```sql
+select public.dar_clave_temporal('correo.de.panky@gmail.com', 'la-temporal');
+```
+
+Si todavía no tiene usuario, primero creálo en `Authentication` → `Users` → `Add user` →
+`Create new user` (con *Auto Confirm User*), con cualquier contraseña. Al entrar con la
+temporal, el panel le pide elegir una nueva y no lo deja hacer nada hasta que la cambie.
 
 Un usuario cuyo correo no figura en `administradores` no recibe el link, y aunque inicie
 sesión no ve ni toca nada. Para sumar a otra persona (por ejemplo, un segundo barbero) se

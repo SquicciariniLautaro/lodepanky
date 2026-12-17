@@ -67,19 +67,26 @@ export async function verSesion() {
 
   const { data, error } = await cliente().auth.getSession()
   if (error || !data.session) return { activa: false }
+  return sesionSegunAcceso(data.session.user.email)
+}
 
-  if ((await llamar('es_admin')) !== true) {
-    await cliente().auth.signOut({ scope: 'local' })
-    return { activa: false }
-  }
-  return { activa: true, correo: data.session.user.email }
+// Pregunta a la base si quien inicio sesion es administrador, y si entro con
+// una contraseña temporal (cambiarClave: el panel le pide una nueva).
+// null = no tiene acceso (y se cierra la sesion).
+async function sesionSegunAcceso(correo) {
+  const estado = await llamar('estado_acceso')
+  if (estado === 'admin') return { activa: true, correo }
+  if (estado === 'cambiar_clave') return { activa: true, correo, cambiarClave: true }
+  await cliente().auth.signOut({ scope: 'local' })
+  return { activa: false }
 }
 
 export async function iniciarSesion(correo, clave) {
   if (MODO_PRUEBA) {
-    // Cualquier correo y contrasena entran: los datos son de mentira.
+    // Cualquier correo y contrasena entran: los datos son de mentira. Un
+    // correo que empieza con "temporal" simula entrar con contraseña temporal.
     sessionStorage.setItem(MARCA_PRUEBA, correo.trim() || 'prueba@local')
-    return { activa: true, correo: sessionStorage.getItem(MARCA_PRUEBA) }
+    return { activa: true, correo: sessionStorage.getItem(MARCA_PRUEBA), cambiarClave: /^temporal/i.test(correo.trim()) }
   }
 
   const { data, error } = await cliente().auth.signInWithPassword({ email: correo.trim(), password: clave })
@@ -91,11 +98,9 @@ export async function iniciarSesion(correo, clave) {
   }
 
   // La contrasena estaba bien, pero falta saber si es administrador.
-  if ((await llamar('es_admin')) !== true) {
-    await cliente().auth.signOut({ scope: 'local' })
-    throw new ErrorApi(ERROR_INICIO, 401)
-  }
-  return { activa: true, correo: data.user.email }
+  const sesion = await sesionSegunAcceso(data.user.email)
+  if (!sesion.activa) throw new ErrorApi(ERROR_INICIO, 401)
+  return sesion
 }
 
 // "Primera vez u olvidaste tu contraseña": el servidor (api/recuperar.js) manda
@@ -130,6 +135,22 @@ export async function elegirClave(token, clave) {
     throw new ErrorApi('Este link ya se usó o venció. Pedí uno nuevo desde "¿Primera vez u olvidaste tu contraseña?".', 401)
   }
 
+  const correo = await guardarClaveNueva(clave)
+  const sesion = await sesionSegunAcceso(correo)
+  if (!sesion.activa) throw new ErrorApi('Ese mail no tiene acceso al panel.', 401)
+  return sesion
+}
+
+// Entro con la contraseña temporal: guarda la nueva y ya puede usar el panel.
+export async function cambiarClaveTemporal(clave) {
+  if (MODO_PRUEBA) return verSesion()
+  const correo = await guardarClaveNueva(clave)
+  return sesionSegunAcceso(correo)
+}
+
+// Guarda la contraseña del usuario con sesion y, si tenia una temporal, la da
+// por cambiada. Devuelve su correo.
+async function guardarClaveNueva(clave) {
   const cambio = await cliente().auth.updateUser({ password: clave })
   if (cambio.error) {
     if (cambio.error.code === 'same_password') throw new ErrorApi('Tiene que ser distinta de la que tenías.', 422)
@@ -137,12 +158,8 @@ export async function elegirClave(token, clave) {
     if (!cambio.error.status) throw new ErrorApi(SIN_CONEXION)
     throw new ErrorApi('No se pudo guardar la contraseña. Probá de nuevo.', cambio.error.status)
   }
-
-  if ((await llamar('es_admin')) !== true) {
-    await cliente().auth.signOut({ scope: 'local' })
-    throw new ErrorApi('Ese mail no tiene acceso al panel.', 401)
-  }
-  return { activa: true, correo: cambio.data.user.email }
+  await llamar('clave_cambiada')
+  return cambio.data.user.email
 }
 
 export async function cerrarSesion() {

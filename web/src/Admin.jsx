@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { Link } from 'react-router'
-import { alVencerSesion, cerrarSesion, leerAjustes, verSesion } from './apiAdmin.js'
+import { alVencerSesion, cambiarClaveTemporal, cerrarSesion, elegirClave, leerAjustes, verSesion } from './apiAdmin.js'
 import { MODO_PRUEBA } from './api.js'
 import Logo from './componentes/Logo.jsx'
 import ElegirClave from './ElegirClave.jsx'
@@ -55,12 +55,24 @@ export default function Admin() {
       <Toaster position="top-center" toastOptions={ESTILO_AVISOS} />
       {token ? (
         <ElegirClave
-          token={token}
+          guardar={(clave) => elegirClave(token, clave)}
           alEntrar={(nueva) => {
             olvidarToken()
             setSesion(nueva)
           }}
           alCancelar={olvidarToken}
+        />
+      ) : sesion.activa && sesion.cambiarClave ? (
+        <ElegirClave
+          titulo="Elegí una contraseña nueva"
+          subtitulo="Entraste con una contraseña temporal"
+          guardar={cambiarClaveTemporal}
+          alEntrar={setSesion}
+          alCancelar={async () => {
+            await cerrarSesion()
+            setSesion({ activa: false })
+          }}
+          textoCancelar="Salir"
         />
       ) : sesion.activa ? (
         <Panel correo={sesion.correo} alSalir={() => setSesion({ activa: false })} />

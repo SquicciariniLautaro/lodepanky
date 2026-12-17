@@ -55,7 +55,9 @@ async function probar(nombre, prueba) {
   }
 }
 
-const TABLAS = ['configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores', 'avisos']
+const TABLAS = [
+  'configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores', 'avisos', 'claves_temporales',
+]
 
 const FUNCIONES_PANEL = [
   ['agenda_datos', { p_desde: '2026-01-01', p_hasta: '2026-01-07' }],
@@ -533,6 +535,37 @@ await probar('el servidor sabe quien es administrador, sin importar mayusculas n
   assert.equal(si.negocio.nombre, 'Lo de Panky')
   assert.equal((await servidor('datos_link_clave', { p_correo: 'cliente@mail.com' })).es_admin, false)
   assert.equal((await servidor('datos_link_clave', { p_correo: null })).es_admin, false)
+})
+
+// ===========================================================================
+console.log('\ncontraseña temporal')
+await probar('estado_acceso: administrador, ajeno y sin confirmar', async () => {
+  assert.equal(await admin('estado_acceso'), 'admin')
+  assert.equal(await rpc('estado_acceso', {}, { usuario: AJENO }), 'sin_acceso')
+  assert.equal(await rpc('estado_acceso', {}, { usuario: SIN_CONFIRMAR }), 'sin_acceso')
+  await rechaza(rpc('estado_acceso'), /permission denied/)
+})
+await probar('con la temporal no se puede usar el panel hasta cambiarla', async () => {
+  await sql(`update auth.users set encrypted_password = 'temporal-cifrada' where id = $1`, [ADMIN])
+  await sql(`insert into public.claves_temporales (usuario, clave_cifrada) values ($1, 'temporal-cifrada')`, [ADMIN])
+  assert.equal(await admin('estado_acceso'), 'cambiar_clave')
+  assert.equal(await admin('es_admin'), false)
+  await rechaza(admin('agenda_datos', { p_desde: martes, p_hasta: martes }), /No autorizado/)
+  // Decir que la cambio sin cambiarla no sirve.
+  await rechaza(admin('clave_cambiada'), /Primero elegí una contraseña nueva/)
+  assert.equal(await admin('estado_acceso'), 'cambiar_clave')
+  // La cambio de verdad (lo hace Supabase): ya entra.
+  await sql(`update auth.users set encrypted_password = 'nueva-cifrada' where id = $1`, [ADMIN])
+  await admin('clave_cambiada')
+  assert.equal(await admin('estado_acceso'), 'admin')
+  assert.ok((await admin('agenda_datos', { p_desde: martes, p_hasta: martes })).turnos.length > 0)
+  // Sin temporal pendiente, llamarla no hace nada.
+  await admin('clave_cambiada')
+})
+await probar('nadie puede darse una contraseña temporal desde afuera', async () => {
+  await rechaza(rpc('dar_clave_temporal', { p_correo: 'panky@example.com', p_clave: '12345678' }), /permission denied/)
+  await rechaza(admin('dar_clave_temporal', { p_correo: 'panky@example.com', p_clave: '12345678' }), /permission denied/)
+  await rechaza(servidor('dar_clave_temporal', { p_correo: 'panky@example.com', p_clave: '12345678' }), /permission denied/)
 })
 
 console.log(fallas ? `\n${fallas} prueba(s) fallaron` : '\ntodo bien')
