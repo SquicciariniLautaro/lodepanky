@@ -1,13 +1,14 @@
 // tijera/escena.js
-// El emblema 3D de la barberia, modelado por codigo (no hay archivo 3D que
-// descargar): una tijera de barbero cruzada delante de un poste de barberia.
-//   * La tijera: dos hojas de acero pulido, los anillos con goma roja y azul,
-//     el apoyadedo y el tornillo del medio.
-//   * El poste: el cilindro con las franjas en espiral que giran, el vidrio y
-//     las tapas cromadas.
+// Los dos adornos 3D de la portada, modelados por codigo (no hay archivo 3D
+// que descargar), cada uno en su propio lugar:
+//   * La tijera de barbero: dos hojas de acero pulido, los anillos con goma
+//     roja y azul, el apoyadedo y el tornillo del medio. Cada tanto da dos
+//     tijeretazos, y tambien al tocarla.
+//   * El poste de barberia: el cilindro con las franjas en espiral que giran,
+//     el vidrio y las tapas cromadas. Al tocarlo gira mas rapido un rato.
 //
-// Flota despacio, cada tanto la tijera da dos tijeretazos, y tambien al
-// tocarla. Solo se dibuja mientras esta a la vista, para no gastar bateria.
+// Los dos flotan despacio y solo se dibujan mientras estan a la vista, para no
+// gastar bateria.
 //
 // Este archivo trae la libreria three.js: se descarga aparte y despues que la
 // pagina (ver Tijera.jsx), asi reservar un turno no espera por un adorno.
@@ -138,15 +139,111 @@ function mitad(lado, acero, goma) {
   return grupo
 }
 
-// Devuelve { tijeretazo, destruir }, o tira un error si el celular no puede con 3D.
-export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
+// La tijera sola. Devuelve { toque, destruir }, o tira un error si el celular no puede con 3D.
+export function crearTijera(lienzo, opciones = {}) {
+  return montar(lienzo, { ...opciones, distancia: 13.6 }, ({ acero, materiales, quieta }) => {
+    const gomaRoja = new MeshStandardMaterial({ color: ROJO, roughness: 0.42 })
+    const gomaAzul = new MeshStandardMaterial({ color: AZUL, roughness: 0.42 })
+    materiales.push(gomaRoja, gomaAzul)
+
+    const tijera = new Group()
+    const delante = mitad(1, acero, gomaRoja)
+    const atras = mitad(-1, acero, gomaAzul)
+    delante.position.z = 0.085
+    atras.position.z = -0.085
+    tijera.add(delante, atras)
+
+    // El apoyadedo: la colita curva que sale de uno de los anillos.
+    const apoyo = new CatmullRomCurve3([
+      new Vector3(-0.78, -2.72, 0), new Vector3(-0.92, -2.98, 0.01), new Vector3(-1.14, -3.14, 0.03), new Vector3(-1.4, -3.12, 0.05),
+    ])
+    delante.add(new Mesh(new TubeGeometry(apoyo, 28, 0.07, 14), acero))
+    const puntera = new Mesh(new TorusGeometry(0.035, 0.05, 14, 24), acero)
+    puntera.position.set(-1.41, -3.12, 0.05)
+    puntera.rotation.y = Math.PI / 2
+    delante.add(puntera)
+
+    // El tornillo, con su ranura.
+    const tornillo = new Mesh(new CylinderGeometry(0.15, 0.17, 0.1, 40), acero)
+    tornillo.rotation.x = Math.PI / 2
+    tornillo.position.set(0.06, 0.02, 0.2)
+    const tapa = new Mesh(new CylinderGeometry(0.085, 0.085, 0.03, 32), gomaRoja)
+    tapa.rotation.x = Math.PI / 2
+    tapa.position.set(0.06, 0.02, 0.262)
+    tijera.add(tornillo, tapa)
+
+    const soporte = new Group()
+    tijera.position.y = -0.08
+    soporte.add(tijera)
+    // Inclinada, con la punta hacia arriba a la derecha.
+    soporte.rotation.z = -0.62
+
+    let corte = quieta ? Infinity : -0.9 // arranca dando un tijeretazo al aparecer
+    return {
+      objeto: soporte,
+      animar(tiempo, paso, mira) {
+        corte += paso
+        if (corte > CADA) corte = 0
+        // Dos tijeretazos seguidos y despues queda abierta hasta la proxima vez.
+        const fase = corte / TIJERETAZO
+        const cierre = fase >= 0 && fase < 2 ? suavizar(1 - Math.abs((fase % 1) * 2 - 1)) : 0
+        const angulo = ABIERTA + (CERRADA - ABIERTA) * cierre
+        // Cada mitad gira por el tornillo; la hoja y su anillo quedan en lados opuestos.
+        delante.rotation.z = -angulo
+        atras.rotation.z = angulo
+
+        soporte.rotation.y = -0.32 + Math.sin(tiempo * 0.55) * 0.42 + mira.x * 0.35
+        soporte.rotation.x = 0.1 + Math.sin(tiempo * 0.4) * 0.1 + mira.y * 0.25
+        soporte.position.y = Math.sin(tiempo * 0.9) * 0.1
+      },
+      toque() {
+        if (!quieta && corte > TIJERETAZO * 2) corte = 0
+      },
+    }
+  })
+}
+
+// El poste de barberia solo. Devuelve { toque, destruir }, o tira un error si no hay 3D.
+export function crearPoste(lienzo, opciones = {}) {
+  return montar(lienzo, { ...opciones, distancia: 12 }, ({ acero, materiales, texturas }) => {
+    const barberia = poste(acero)
+    materiales.push(...barberia.materiales)
+    texturas.push(barberia.textura)
+    const grupo = new Group()
+    grupo.add(barberia.grupo)
+    // Un poco mas abajo, para que la bolita de arriba no quede pegada al borde.
+    barberia.grupo.position.y = -0.2
+
+    let impulso = 0
+    return {
+      objeto: grupo,
+      animar(tiempo, paso, mira) {
+        // Las franjas suben, como en un poste de verdad que gira. Al tocarlo gira mas rapido un rato.
+        impulso = Math.max(0, impulso - paso * 1.5)
+        barberia.textura.offset.y -= paso * GIRO_POSTE * 1.6 * (1 + impulso * 4)
+        grupo.rotation.y = Math.sin(tiempo * 0.5) * 0.35 + mira.x * 0.3
+        grupo.rotation.z = Math.sin(tiempo * 0.37) * 0.04
+        grupo.rotation.x = 0.06 + mira.y * 0.15
+        grupo.position.y = Math.sin(tiempo * 0.9 + 1.4) * 0.08
+      },
+      toque() {
+        impulso = 1
+      },
+    }
+  })
+}
+
+// Lo comun a los dos adornos: el dibujante, la luz, los reflejos, seguir al
+// mouse y dibujar solo mientras esta a la vista. "armar" arma el modelo y
+// devuelve { objeto, animar(tiempo, paso, mira), toque }.
+function montar(lienzo, { quieta = false, alDibujar, distancia }, armar) {
   const dibujante = new WebGLRenderer({ canvas: lienzo, alpha: true, antialias: true, powerPreference: 'low-power' })
   dibujante.toneMapping = ACESFilmicToneMapping
   dibujante.toneMappingExposure = 1
 
   const escena = new Scene()
   const camara = new PerspectiveCamera(28, 1, 0.1, 50)
-  camara.position.z = 14.4
+  camara.position.z = distancia
 
   // Los reflejos del acero salen de una habitacion iluminada, tambien hecha por codigo.
   const generador = new PMREMGenerator(dibujante)
@@ -166,56 +263,18 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
   escena.add(luz, brilloRojo, brilloAzul)
 
   const acero = new MeshStandardMaterial({ color: 0xd3d5da, metalness: 1, roughness: 0.16 })
-  const gomaRoja = new MeshStandardMaterial({ color: ROJO, roughness: 0.42 })
-  const gomaAzul = new MeshStandardMaterial({ color: AZUL, roughness: 0.42 })
-
-  const tijera = new Group()
-  const delante = mitad(1, acero, gomaRoja)
-  const atras = mitad(-1, acero, gomaAzul)
-  delante.position.z = 0.085
-  atras.position.z = -0.085
-  tijera.add(delante, atras)
-
-  // El apoyadedo: la colita curva que sale de uno de los anillos.
-  const apoyo = new CatmullRomCurve3([
-    new Vector3(-0.78, -2.72, 0), new Vector3(-0.92, -2.98, 0.01), new Vector3(-1.14, -3.14, 0.03), new Vector3(-1.4, -3.12, 0.05),
-  ])
-  delante.add(new Mesh(new TubeGeometry(apoyo, 28, 0.07, 14), acero))
-  const puntera = new Mesh(new TorusGeometry(0.035, 0.05, 14, 24), acero)
-  puntera.position.set(-1.41, -3.12, 0.05)
-  puntera.rotation.y = Math.PI / 2
-  delante.add(puntera)
-
-  // El tornillo, con su ranura.
-  const tornillo = new Mesh(new CylinderGeometry(0.15, 0.17, 0.1, 40), acero)
-  tornillo.rotation.x = Math.PI / 2
-  tornillo.position.set(0.06, 0.02, 0.2)
-  const tapa = new Mesh(new CylinderGeometry(0.085, 0.085, 0.03, 32), gomaRoja)
-  tapa.rotation.x = Math.PI / 2
-  tapa.position.set(0.06, 0.02, 0.262)
-  tijera.add(tornillo, tapa)
-
-  const soporte = new Group()
-  tijera.position.y = -0.08
-  soporte.add(tijera)
-  // Inclinada, con la punta hacia arriba a la derecha.
-  soporte.rotation.z = -0.62
-
-  // El poste, parado detras de la tijera: los dos forman un solo emblema.
-  const barberia = poste(acero)
-  barberia.grupo.position.set(0.05, 0.1, -0.75)
-
-  const emblema = new Group()
-  emblema.add(barberia.grupo, soporte)
-  escena.add(emblema)
+  const materiales = [acero]
+  const texturas = []
+  const modelo = armar({ acero, materiales, texturas, quieta })
+  escena.add(modelo.objeto)
 
   let pedido = 0
   let aLaVista = true
   let anterior = 0
   let tiempo = 0
-  let corte = quieta ? Infinity : -0.9 // arranca dando un tijeretazo al aparecer
   let primera = true
-  const mira = { x: 0, y: 0, xActual: 0, yActual: 0 }
+  const mira = { x: 0, y: 0 }
+  const miraActual = { x: 0, y: 0 }
 
   function acomodar() {
     const { clientWidth: ancho, clientHeight: alto } = lienzo
@@ -223,24 +282,13 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
     dibujante.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     dibujante.setSize(ancho, alto, false)
     camara.aspect = ancho / alto
+    // En un lienzo angosto (el poste) se aleja la camara para que entre a lo ancho.
+    camara.position.z = distancia * Math.max(1, 0.3 / camara.aspect)
     camara.updateProjectionMatrix()
   }
 
-  function dibujar() {
-    // Dos tijeretazos seguidos y despues queda abierta hasta la proxima vez.
-    const fase = corte / TIJERETAZO
-    const cierre = fase >= 0 && fase < 2 ? suavizar(1 - Math.abs((fase % 1) * 2 - 1)) : 0
-    const angulo = ABIERTA + (CERRADA - ABIERTA) * cierre
-    // Cada mitad gira por el tornillo; la hoja y su anillo quedan en lados opuestos.
-    delante.rotation.z = -angulo
-    atras.rotation.z = angulo
-
-    // Las franjas suben, como en un poste de verdad que gira.
-    barberia.textura.offset.y = -tiempo * GIRO_POSTE * 1.6
-
-    emblema.rotation.y = -0.28 + Math.sin(tiempo * 0.55) * 0.36 + mira.xActual * 0.35
-    emblema.rotation.x = 0.08 + Math.sin(tiempo * 0.4) * 0.08 + mira.yActual * 0.2
-    emblema.position.y = Math.sin(tiempo * 0.9) * 0.1
+  function dibujar(paso = 0) {
+    modelo.animar(tiempo, paso, miraActual)
     dibujante.render(escena, camara)
     if (primera) {
       primera = false
@@ -252,11 +300,9 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
     const paso = Math.min((ahora - (anterior || ahora)) / 1000, 0.05)
     anterior = ahora
     tiempo += paso
-    corte += paso
-    if (corte > CADA) corte = 0
-    mira.xActual += (mira.x - mira.xActual) * 0.06
-    mira.yActual += (mira.y - mira.yActual) * 0.06
-    dibujar()
+    miraActual.x += (mira.x - miraActual.x) * 0.06
+    miraActual.y += (mira.y - miraActual.y) * 0.06
+    dibujar(paso)
     pedido = requestAnimationFrame(cuadro)
   }
 
@@ -291,9 +337,7 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
   seguir()
 
   return {
-    tijeretazo() {
-      if (!quieta && corte > TIJERETAZO * 2) corte = 0
-    },
+    toque: () => modelo.toque(),
     destruir() {
       cancelAnimationFrame(pedido)
       tamanio.disconnect()
@@ -301,8 +345,8 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
       document.removeEventListener('visibilitychange', seguir)
       window.removeEventListener('pointermove', alMover)
       escena.traverse((objeto) => objeto.geometry?.dispose())
-      for (const material of [acero, gomaRoja, gomaAzul, ...barberia.materiales]) material.dispose()
-      barberia.textura.dispose()
+      for (const material of materiales) material.dispose()
+      for (const textura of texturas) textura.dispose()
       reflejos.dispose()
       dibujante.dispose()
     },

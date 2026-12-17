@@ -101,13 +101,17 @@ function Pagina({ datos }) {
       <aside className="relative lg:sticky lg:top-10 lg:self-start">
         {/* En el celular va a la derecha del texto; en la PC, al lado del logo. */}
         <Tijera className="absolute top-[4.8rem] -right-1 h-36 w-36 lg:-top-12 lg:right-0 lg:h-56 lg:w-56" />
-        <div className="flex items-center gap-4 lg:block">
-          <Logo className="h-20 w-20 lg:h-28 lg:w-28" />
+        <div className="flex items-center gap-3 lg:block">
+          {/* El logo y, a su lado, el poste de barberia girando. */}
+          <div className="flex shrink-0 items-center gap-1 lg:gap-3">
+            <Logo className="h-20 w-20 lg:h-28 lg:w-28" />
+            <Tijera modelo="poste" className="h-24 w-8 lg:h-40 lg:w-14" />
+          </div>
           <div className="min-w-0 lg:mt-6">
             <p className="rotulo">
               {NEGOCIO.bajada} · {NEGOCIO.ciudad}
             </p>
-            <h1 className="mt-1 text-4xl leading-none font-bold tracking-tight lg:text-6xl">
+            <h1 className="mt-1 text-[2rem] leading-none font-bold tracking-tight sm:text-4xl lg:text-6xl">
               {negocio.nombre}
             </h1>
           </div>
