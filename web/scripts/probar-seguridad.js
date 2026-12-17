@@ -66,7 +66,7 @@ console.log('1. La pagina publica funciona y no filtra datos privados')
 }
 
 console.log('\n2. Ninguna tabla se puede leer ni tocar desde afuera')
-for (const tabla of ['configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores', 'avisos']) {
+for (const tabla of ['configuracion', 'servicios', 'horarios', 'bloqueos', 'turnos', 'movimientos', 'administradores', 'avisos', 'claves_temporales']) {
   const lectura = await pedir(`/rest/v1/${tabla}?select=*&limit=1`)
   const texto = await lectura.text()
   // Sin permiso, PostgREST contesta 401/403/404, o 200 con una lista vacia si RLS filtra todo.
@@ -103,6 +103,9 @@ for (const [nombre, cuerpo] of [
   ['marcar_aviso', { p_id: 1 }],
   ['encolar_recordatorios', {}],
   ['datos_link_clave', { p_correo: 'prueba@example.com' }],
+  ['dar_clave_temporal', { p_correo: 'prueba@example.com', p_clave: '12345678' }],
+  ['clave_cambiada', {}],
+  ['estado_acceso', {}],
 ]) {
   const respuesta = await rpc(nombre, cuerpo)
   informar(respuesta.status >= 400, `"${nombre}" rechazada`, `estado ${respuesta.status}`)

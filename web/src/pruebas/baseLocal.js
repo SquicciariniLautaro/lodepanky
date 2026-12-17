@@ -20,7 +20,9 @@ const SIMULAR_SUPABASE = `
   create role authenticated nologin;
   create role service_role nologin;
   create schema auth;
-  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+  create table auth.users (
+    id uuid primary key, email text, email_confirmed_at timestamptz, encrypted_password text, updated_at timestamptz
+  );
   create function auth.uid() returns uuid language sql stable
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth, public to anon, authenticated, service_role;
