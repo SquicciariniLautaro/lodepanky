@@ -1,18 +1,21 @@
 // tijera/escena.js
-// Una tijera de barbero en 3D, modelada por codigo (no hay archivo 3D que
-// descargar): dos hojas de acero pulido, los anillos con goma roja y azul del
-// poste de barberia, el apoyadedo y el tornillo del medio.
+// El emblema 3D de la barberia, modelado por codigo (no hay archivo 3D que
+// descargar): una tijera de barbero cruzada delante de un poste de barberia.
+//   * La tijera: dos hojas de acero pulido, los anillos con goma roja y azul,
+//     el apoyadedo y el tornillo del medio.
+//   * El poste: el cilindro con las franjas en espiral que giran, el vidrio y
+//     las tapas cromadas.
 //
-// Flota despacio, cada tanto da dos tijeretazos, y tambien al tocarla. Solo se
-// dibuja mientras esta a la vista, para no gastar bateria.
+// Flota despacio, cada tanto la tijera da dos tijeretazos, y tambien al
+// tocarla. Solo se dibuja mientras esta a la vista, para no gastar bateria.
 //
 // Este archivo trae la libreria three.js: se descarga aparte y despues que la
 // pagina (ver Tijera.jsx), asi reservar un turno no espera por un adorno.
 
 import {
-  ACESFilmicToneMapping, CatmullRomCurve3, CylinderGeometry, DirectionalLight, ExtrudeGeometry, Group, Mesh,
-  MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, Scene, Shape, TorusGeometry, TubeGeometry, Vector3,
-  WebGLRenderer,
+  ACESFilmicToneMapping, CanvasTexture, CatmullRomCurve3, CylinderGeometry, DirectionalLight, ExtrudeGeometry, Group,
+  Mesh, MeshStandardMaterial, PerspectiveCamera, PMREMGenerator, RepeatWrapping, Scene, Shape, SphereGeometry,
+  SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, WebGLRenderer,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -27,7 +30,73 @@ const CERRADA = 0.035
 const TIJERETAZO = 0.42
 const CADA = 6
 
+// Cuantas vueltas por segundo parece dar el poste.
+const GIRO_POSTE = 0.18
+
 const suavizar = (x) => x * x * (3 - 2 * x)
+
+// Las franjas del poste: rojo, blanco, azul, blanco, en diagonal. Se dibujan
+// en un cuadrado que se repite sin cortes; enrollado en el cilindro queda la
+// espiral.
+function franjas() {
+  const lado = 256
+  const lienzo = document.createElement('canvas')
+  lienzo.width = lado
+  lienzo.height = lado
+  const dibujo = lienzo.getContext('2d')
+  const colores = ['#d4202f', '#f4f0e8', '#2a5bd7', '#f4f0e8']
+  // Cada franja es un paralelogramo en diagonal; se dibujan de mas para cubrir las esquinas.
+  for (let i = -4; i < 8; i += 1) {
+    dibujo.fillStyle = colores[((i % 4) + 4) % 4]
+    const desde = (i * lado) / 4
+    dibujo.beginPath()
+    dibujo.moveTo(desde, 0)
+    dibujo.lineTo(desde + lado / 4, 0)
+    dibujo.lineTo(desde + lado / 4 - lado, lado)
+    dibujo.lineTo(desde - lado, lado)
+    dibujo.closePath()
+    dibujo.fill()
+  }
+  const textura = new CanvasTexture(lienzo)
+  textura.colorSpace = SRGBColorSpace
+  textura.wrapS = RepeatWrapping
+  textura.wrapT = RepeatWrapping
+  textura.repeat.set(1, 1.6)
+  textura.anisotropy = 4
+  return textura
+}
+
+// El poste de barberia, parado. Devuelve { grupo, textura, materiales }.
+function poste(acero) {
+  const grupo = new Group()
+  const textura = franjas()
+  const rayas = new MeshStandardMaterial({ map: textura, roughness: 0.38 })
+  // El vidrio: casi transparente, solo se le ven los brillos.
+  const vidrio = new MeshStandardMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.1, depthWrite: false,
+  })
+
+  const alto = 4.3
+  grupo.add(new Mesh(new CylinderGeometry(0.36, 0.36, alto, 48, 1, true), rayas))
+  grupo.add(new Mesh(new CylinderGeometry(0.43, 0.43, alto, 48, 1, true), vidrio))
+
+  // Las tapas de arriba y de abajo, con un aro y una bolita en la punta.
+  for (const lado of [1, -1]) {
+    const tapa = new Mesh(new CylinderGeometry(0.52, 0.5, 0.26, 48), acero)
+    tapa.position.y = lado * (alto / 2 + 0.13)
+    const aro = new Mesh(new TorusGeometry(0.47, 0.045, 14, 48), acero)
+    aro.rotation.x = Math.PI / 2
+    aro.position.y = lado * (alto / 2 + 0.01)
+    const cuello = new Mesh(new CylinderGeometry(lado > 0 ? 0.16 : 0.3, 0.3, 0.22, 32), acero)
+    cuello.position.y = lado * (alto / 2 + 0.37)
+    grupo.add(tapa, aro, cuello)
+  }
+  const bolita = new Mesh(new SphereGeometry(0.24, 32, 20), acero)
+  bolita.position.y = alto / 2 + 0.66
+  grupo.add(bolita)
+
+  return { grupo, textura, materiales: [rayas, vidrio] }
+}
 
 // Media tijera. "lado" (1 o -1) la espeja: las dos mitades son iguales.
 function mitad(lado, acero, goma) {
@@ -77,7 +146,7 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
 
   const escena = new Scene()
   const camara = new PerspectiveCamera(28, 1, 0.1, 50)
-  camara.position.z = 13.6
+  camara.position.z = 14.4
 
   // Los reflejos del acero salen de una habitacion iluminada, tambien hecha por codigo.
   const generador = new PMREMGenerator(dibujante)
@@ -131,7 +200,14 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
   soporte.add(tijera)
   // Inclinada, con la punta hacia arriba a la derecha.
   soporte.rotation.z = -0.62
-  escena.add(soporte)
+
+  // El poste, parado detras de la tijera: los dos forman un solo emblema.
+  const barberia = poste(acero)
+  barberia.grupo.position.set(0.05, 0.1, -0.75)
+
+  const emblema = new Group()
+  emblema.add(barberia.grupo, soporte)
+  escena.add(emblema)
 
   let pedido = 0
   let aLaVista = true
@@ -159,9 +235,12 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
     delante.rotation.z = -angulo
     atras.rotation.z = angulo
 
-    soporte.rotation.y = -0.32 + Math.sin(tiempo * 0.55) * 0.42 + mira.xActual * 0.35
-    soporte.rotation.x = 0.1 + Math.sin(tiempo * 0.4) * 0.1 + mira.yActual * 0.25
-    soporte.position.y = Math.sin(tiempo * 0.9) * 0.1
+    // Las franjas suben, como en un poste de verdad que gira.
+    barberia.textura.offset.y = -tiempo * GIRO_POSTE * 1.6
+
+    emblema.rotation.y = -0.28 + Math.sin(tiempo * 0.55) * 0.36 + mira.xActual * 0.35
+    emblema.rotation.x = 0.08 + Math.sin(tiempo * 0.4) * 0.08 + mira.yActual * 0.2
+    emblema.position.y = Math.sin(tiempo * 0.9) * 0.1
     dibujante.render(escena, camara)
     if (primera) {
       primera = false
@@ -222,7 +301,8 @@ export function crearTijera(lienzo, { quieta = false, alDibujar } = {}) {
       document.removeEventListener('visibilitychange', seguir)
       window.removeEventListener('pointermove', alMover)
       escena.traverse((objeto) => objeto.geometry?.dispose())
-      for (const material of [acero, gomaRoja, gomaAzul]) material.dispose()
+      for (const material of [acero, gomaRoja, gomaAzul, ...barberia.materiales]) material.dispose()
+      barberia.textura.dispose()
       reflejos.dispose()
       dibujante.dispose()
     },

@@ -217,6 +217,11 @@ body {
     @apply text-[11px] font-semibold tracking-[0.22em] text-carbon-400 uppercase;
   }
 
+  /* Cada dato de contacto del pie de Panky (direccion, WhatsApp, Instagram). */
+  .dato-pie {
+    @apply inline-flex items-center gap-2.5 text-carbon-300 transition-colors duration-200 hover:text-crema;
+  }
+
   .enlace-raya {
     background-image: linear-gradient(currentColor, currentColor);
     background-repeat: no-repeat;
