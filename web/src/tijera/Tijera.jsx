@@ -1,11 +1,11 @@
 // tijera/Tijera.jsx
-// El lugar de la tijera 3D en la pagina. Es un adorno: se descarga cuando la
-// pagina ya esta lista, y si el celular no puede con 3D (o el cliente ahorra
-// datos) no se muestra y la pagina queda igual.
+// El lugar de un adorno 3D en la pagina: modelo="tijera" o "poste". Se
+// descarga cuando la pagina ya esta lista, y si el celular no puede con 3D (o
+// el cliente ahorra datos) no se muestra y la pagina queda igual.
 
 import { useEffect, useRef, useState } from 'react'
 
-export default function Tijera({ className = '' }) {
+export default function Tijera({ modelo = 'tijera', className = '' }) {
   const marco = useRef(null)
   const tijera = useRef(null)
   const [lista, setLista] = useState(false)
@@ -20,9 +20,9 @@ export default function Tijera({ className = '' }) {
 
     const espera = setTimeout(async () => {
       try {
-        const { crearTijera } = await import('./escena.js')
+        const { crearPoste, crearTijera } = await import('./escena.js')
         if (!vigente) return
-        tijera.current = crearTijera(lienzo, {
+        tijera.current = (modelo === 'poste' ? crearPoste : crearTijera)(lienzo, {
           quieta: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           alDibujar: () => setLista(true),
         })
@@ -38,13 +38,13 @@ export default function Tijera({ className = '' }) {
       tijera.current = null
       lienzo.remove()
     }
-  }, [])
+  }, [modelo])
 
   return (
     <div
       ref={marco}
       aria-hidden="true"
-      onClick={() => tijera.current?.tijeretazo()}
+      onClick={() => tijera.current?.toque()}
       className={`cursor-pointer transition-[opacity,scale] duration-700 ease-out ${lista ? 'scale-100 opacity-100' : 'scale-90 opacity-0'} ${className}`}
     />
   )
